@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "copilot-jupyter",
+  "version": "0.1.0",
+  "description": "Review Copilot's Python one cell at a time and run selected cells in a local Jupyter kernel.",
+  "repository": "https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin",
+  "keywords": ["notebook", "python", "jupyter", "canvas"],
+  "extensions": { "com.github.copilot": { "logo": "assets/notebook.svg" } }
+}

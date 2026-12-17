@@ -1,0 +1,8 @@
+node_modules/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+*.ipynb
+!examples/*.ipynb
+.env
+.DS_Store
