@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { lstat, mkdtemp, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -10,7 +10,16 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('./kernel.py', import.meta.url));
 const local = join(homedir(), '.local', 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv');
 
-export async function startJupyter({ directory, base, signal, onExit, record }) {
+export async function projectPython(root) {
+  const env = join(root, '.venv');
+  const binary = process.platform === 'win32' ? join(env, 'Scripts', 'python.exe') : join(env, 'bin', 'python');
+  try {
+    if ((await lstat(env)).isDirectory() && (await lstat(join(env, 'pyvenv.cfg'))).isFile() &&
+        (await stat(binary)).isFile()) return binary;
+  } catch { /* No usable project environment. */ }
+}
+
+export async function startJupyter({ directory, base, signal, onExit, record, interpreter }) {
   signal.throwIfAborted();
   const home = await mkdtemp(join(tmpdir(), 'copilot-jupyter-'));
   const token = randomBytes(32).toString('hex');
@@ -56,7 +65,7 @@ export async function startJupyter({ directory, base, signal, onExit, record }) 
       if (Number.isInteger(port) && port > 0 && port < 65536) ready.resolve(port);
     } catch { /* Ignore non-protocol startup notices. */ }
   });
-  child.stdin.write(JSON.stringify({ directory, base, token }) + '\n');
+  child.stdin.write(JSON.stringify({ directory, base, token, interpreter }) + '\n');
   signal.addEventListener('abort', stop, { once: true });
   if (signal.aborted) stop();
   try {

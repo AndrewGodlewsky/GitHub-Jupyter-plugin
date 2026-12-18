@@ -3,7 +3,7 @@ body.cj-live {
   --cj-bg: #fafaf9; --cj-paper: #fff; --cj-field: #f6f7f8; --cj-fg: #202329;
   --cj-muted: #606873; --cj-line: #dfe2e5; --cj-hover: #eceef0;
   --cj-brand: #b34413; --cj-tint: #fff0e5; --cj-focus: #3278cf;
-  --cj-side: 0px;
+  --cj-side: 0px; --cj-right: 0px;
 }
 body.cj-live[data-jp-theme-light="false"] {
   --cj-bg: #16181c; --cj-paper: #1e2126; --cj-field: #191c20; --cj-fg: #e5e8ed;
@@ -14,12 +14,50 @@ body.cj-with-files { --cj-side: clamp(245px, 24vw, 315px) }
 body.cj-live > #main {
   top: var(--cj-top) !important; left: var(--cj-side) !important;
   height: calc(100% - var(--cj-height) - var(--cj-top)) !important;
-  width: calc(100% - var(--cj-side)) !important;
+  width: calc(100% - var(--cj-side) - var(--cj-right)) !important;
 }
 #cj-project {
   position: fixed; top: var(--cj-top); left: 0; z-index: 70;
   width: var(--cj-side); height: calc(100% - var(--cj-height) - var(--cj-top));
   background: var(--cj-paper); border: 0; border-right: 1px solid var(--cj-line)
+}
+body.cj-inspecting { --cj-right: clamp(255px, 24vw, 330px) }
+#cj-inspector {
+  position: fixed; z-index: 72; top: var(--cj-top); right: 0; bottom: var(--cj-height);
+  box-sizing: border-box; width: var(--cj-right); overflow-y: auto; border-left: 1px solid var(--cj-line);
+  background: var(--cj-paper); font: 13px/1.5 system-ui, sans-serif; color: var(--cj-fg);
+}
+#cj-inspector[hidden], #cj-workspace [hidden], .cj-modal [hidden] { display: none !important }
+.cj-inside { padding: 12px; overflow-wrap: anywhere }
+.cj-tabs, .cj-pin { display: flex; align-items: center; gap: 4px }
+.cj-tabs { position: sticky; top: 0; padding: 8px; border-bottom: 1px solid var(--cj-line); background: var(--cj-paper) }
+.cj-tabs button:last-child { margin-left: auto }
+.cj-pin input, .cj-modal select {
+  background: var(--cj-field); color: inherit; min-width: 0; padding: 7px;
+  border: 1px solid var(--cj-line); border-radius: 6px; font: inherit;
+}
+.cj-pin input { flex: 1 }
+.cj-modal select { margin: 8px 5px }
+.cj-modal summary, .cj-variable summary { cursor: pointer; font-weight: 600 }
+.cj-variable, .cj-event, .cj-modal details { border-bottom: 1px solid var(--cj-line); padding-block: 9px }
+.cj-variable code, .cj-event small, .cj-inside small { display: block; font-weight: 400; color: var(--cj-muted); margin-top: 3px }
+.cj-variable pre { font-size: 12px; overflow-x: auto; color: var(--cj-fg); background: var(--cj-field); padding: 6px }
+.cj-inside h3 { font-size: 13px; margin: 18px 0 0 }
+.cj-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 6px; margin-bottom: 14px }
+.cj-modal .cj-options button { border-color: var(--cj-line); text-align: left }
+.cj-modal .cj-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px,100%), 1fr)); gap: 12px }
+.cj-compare img { width: 100% }
+.cj-diff span { display: block }
+.cj-diff .cj-plus { background: #37a56030 }
+.cj-diff .cj-minus { background: #ed535338 }
+.cj-cellbar button.cj-more { font-weight: bold; font-size: 14px }
+.cj-timing { color: var(--cj-muted); font-size: 11px }
+.cj-timing.cj-warning { color: var(--cj-brand); font-weight: 600 }
+#cj-inspector button { border: none; border-radius: 5px; font: inherit; color: inherit; background: var(--cj-field); cursor: pointer; padding: 5px 8px }
+#cj-inspector button:hover, #cj-inspector button[aria-pressed="true"] { background: var(--cj-tint); color: var(--cj-brand) }
+@media(max-width: 1120px) {
+  body.cj-inspecting > #main { width: calc(100% - var(--cj-side)) !important }
+  #cj-inspector { width: min(320px, 96vw); box-shadow: -6px 0 25px #0002 }
 }
 body.cj-cards :is(#top-panel-wrapper, #menu-panel-wrapper, #spacer-widget-top, #spacer-widget-bottom) {
   min-height: 0 !important; max-height: 0 !important; height: 0 !important;

@@ -67,6 +67,8 @@ progress { width: 100%; accent-color: #de642d }
 main footer { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px }
 main footer p { font-size: 12px; margin: 4px 0 10px }
 #directory { overflow-wrap: anywhere; font-family: Consolas, monospace }
+#environment { display: block; margin-bottom: 12px; font-size: 12px; font-weight: 500 }
+#environment input { width: auto; margin-right: 5px; vertical-align: middle }
 #welcome { text-align: center; margin: 0 auto 24px; max-width: 380px }
 #welcome h2 { font-size: 21px; margin: 14px 0 6px; letter-spacing: -.035em }
 #welcome button { margin-top: 12px }

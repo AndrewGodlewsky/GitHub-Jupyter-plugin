@@ -20,9 +20,9 @@ async function json(url, method = 'GET', data) {
   return response.status === 204 ? null : response.json();
 }
 
-async function execute(ws, code, onOutput = () => {}) {
+async function execute(ws, code, onOutput = () => {}, inspect) {
   const session = randomUUID();
-  const header = { msg_type: 'execute_request', msg_id: randomUUID(), session, username: 'test',
+  const header = { msg_type: inspect ? 'comm_open' : 'execute_request', msg_id: randomUUID(), session, username: 'test',
     date: new Date().toISOString(), version: '5.3' };
   const messages = [];
   const done = Promise.withResolvers();
@@ -37,7 +37,8 @@ async function execute(ws, code, onOutput = () => {}) {
   const timer = setTimeout(() => done.reject(new Error('No idle reply from ipykernel')), 45000);
   try {
     ws.send(JSON.stringify({ header, parent_header: {}, metadata: {}, channel: 'shell',
-      content: { code, silent: false, store_history: true, allow_stdin: false, stop_on_error: true } }));
+      content: inspect ? { comm_id: randomUUID(), target_name: 'copilot_jupyter', data: inspect } :
+        { code, silent: false, store_history: true, allow_stdin: false, stop_on_error: true } }));
     await done.promise;
     return messages.map(m => m.content);
   } finally {
@@ -111,6 +112,18 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     const starter = JSON.parse(await readFile(join(working, preview), 'utf8')).cells[0];
     const table = await execute(ws, starter.source);
     assert.ok(table.some(m => m.data?.['text/html']?.includes('<table') && m.data['text/html'].includes('12345')));
+    const inspect = async data => (await execute(ws, '', undefined, data)).find(m => m.data?.variables || m.data?.parents)?.data;
+    const snapshot = await inspect({ watches: ['len(values)', 'values[1]', 'values.clear()'] });
+    assert.deepEqual(snapshot.watches.map(v => v.value), ['3', '9', 'Unavailable']);
+    assert.match(snapshot.variables.find(v => v.name === 'preview').table, /12345/);
+    const graph = await inspect({ op: 'dependencies', sources: ['a = 2', 'other = 3', 'b = a + 1', 'print(b)'] });
+    assert.deepEqual(graph.parents, [[], [], [0], [2]]);
+    for (const snippet of ['%%jsnode\nconsole.log(12345)', '%%typescript\nconst x: number = 12345; console.log(x)',
+      '%%sql\ncreate table example (v int); insert into example values (12345); select * from example;',
+      '%%sql\nselect * from example;', ...(process.platform === 'win32' ? ['%%powershell\nWrite-Output 12345'] : [])]) {
+      const messages = await execute(ws, snippet);
+      assert.ok(messages.some(m => m.text?.includes('12345')), JSON.stringify(messages).slice(-1500));
+    }
     const widget = await execute(ws, 'import ipywidgets as w\nw.IntSlider()');
     assert.ok(widget.some(m => m.data?.['application/vnd.jupyter.widget-view+json']));
     const failure = await execute(ws, '1/0');

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, open, readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { languages, sourceLink } from './source.mjs';
 
 export function suggestedName(value) {
   if (typeof value !== 'string') return 'Untitled';
@@ -58,30 +59,36 @@ async function regularFile(directory, name) {
   return path;
 }
 
-async function starterCells(directory, source, splitId) {
+async function starterCells(directory, source, splitId, link) {
   const path = await regularFile(directory, source);
   const extension = extname(source).toLowerCase();
   const code = text => ({ id: randomUUID(), cell_type: 'code', metadata: {}, source: text, outputs: [], execution_count: null });
-  if (extension === '.py' || splitId) {
+  if (Object.hasOwn(languages, extension) || splitId) {
     const handle = await open(path, 'r');
     try {
       const stat = await handle.stat();
       if (!stat.isFile() || stat.size > (splitId ? 200_000 : 2_000_000)) {
-        throw new Error(splitId ? 'Split a UTF-8 text file up to 50,000 characters.' : 'Choose a Python script under 2 MB.');
+        throw new Error(splitId ? 'Split a UTF-8 text file up to 50,000 characters.' : 'Choose a script under 2 MB.');
       }
       let text;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile()); }
+      try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await handle.readFile()); }
       catch { throw new Error('Choose a UTF-8 text file.'); }
-      text = text.replace(/\r\n?/g, '\n');
+      const original = text;
+      const linked = cells => {
+        if (Object.hasOwn(languages, extension)) link?.(sourceLink(path, original, languages[extension], cells));
+        return cells;
+      };
+      text = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
       if (splitId) {
         if (text.includes('\0') || !text.trim() || text.length > 50000) {
           throw new Error('Split a nonempty UTF-8 text file up to 50,000 characters.');
         }
         // Raw source cannot run, even if the user selects Run All before reviewing the split.
-        return [{ id: splitId, cell_type: 'raw', metadata: {}, source: text }];
+        return linked([{ id: splitId, cell_type: 'raw', metadata: {}, source: text }]);
       }
+      if (languages[extension]) return linked([code(languages[extension] + text)]);
       const blocks = text.split(/^#[ \t]*%%[^\n]*(?:\n|$)/m).filter(block => block.trim());
-      return blocks.length ? blocks.map(code) : [code('')];
+      return linked(blocks.length ? blocks.map(code) : [code('')]);
     } finally { await handle.close(); }
   }
 
@@ -129,12 +136,27 @@ export class Drafts {
       throw new Error('Choose a cell up to 50,000 characters and a message up to 2,000 characters.');
     }
     if (this.focus?.proposal) throw new Error('Review or dismiss the current suggestion first.');
-    const focus = { requestId: randomUUID(), cellId, kind, source, split: Boolean(split) };
+    const purpose = action.purpose ?? 'edit';
+    if (!['edit', 'tests', 'combine', 'reorganize', 'discuss'].includes(purpose)) throw new Error('Unknown request.');
+    let selection;
+    if (action.selection) {
+      if (!Array.isArray(action.selection) || action.selection.length < 2 || action.selection.length > 30 ||
+          action.selection[0].cellId !== cellId || action.selection[0].source !== source ||
+          new Set(action.selection.map(c => c.cellId)).size !== action.selection.length ||
+          action.selection.some(c => typeof c.cellId !== 'string' || !c.cellId || c.cellId.length > 128 ||
+            !['code', 'markdown'].includes(c.kind) || typeof c.source !== 'string' || typeof c.output !== 'string') ||
+          action.selection.reduce((n, c) => n + c.source.length, 0) > 100000) {
+        throw new Error('Choose up to 30 cells totaling at most 100,000 characters.');
+      }
+      selection = action.selection.map(c => ({ cellId: c.cellId, kind: c.kind, source: c.source, output: c.output.slice(-4000) }));
+    }
+    const focus = { requestId: randomUUID(), cellId, kind, source, split: Boolean(split), purpose, selection };
     const previous = this.focus;
     this.focus = focus;
     try {
-      await send(JSON.stringify({ kind, source, output: output.slice(-4000) }),
-        { requestId: focus.requestId, split: focus.split, instruction });
+      await send(JSON.stringify(selection?.map(({ kind, source, output }) => ({ kind, source, output })) ??
+        { kind, source, output: output.slice(-4000) }),
+      { requestId: focus.requestId, split: focus.split, instruction, purpose });
     } catch {
       if (this.focus === focus) this.focus = previous;
       throw new Error('Could not send to Copilot.');
@@ -147,7 +169,10 @@ export class Drafts {
     if (focus.proposal) throw new Error('A suggestion is waiting for review.');
     const proposal = new Drafts();
     proposal.append(cells);
-    if (!focus.split && (cells.length !== 1 || (focus.kind !== 'raw' && cells[0].kind !== focus.kind))) {
+    if (focus.purpose === 'discuss') throw new Error('Answer this question in chat.');
+    if (focus.purpose === 'combine' && cells.length !== 1) throw new Error('Return one combined cell.');
+    if (focus.purpose === 'tests' && !cells.some(c => c.kind === 'code')) throw new Error('Include runnable tests.');
+    if (!focus.split && focus.purpose === 'edit' && (cells.length !== 1 || (focus.kind !== 'raw' && cells[0].kind !== focus.kind))) {
       throw new Error('Return one replacement of the same cell type.');
     }
     if (focus.split && !cells.some(c => c.kind === 'code')) throw new Error('Include runnable Python steps.');
@@ -162,7 +187,7 @@ export class Drafts {
     if (decision === 'end') this.focus = undefined;
     else if (focus.proposal && ['apply', 'dismiss'].includes(decision)) {
       if (decision === 'apply') {
-        if (focus.split || focus.kind === 'raw') this.focus = undefined;
+        if (focus.split || focus.kind === 'raw' || focus.purpose !== 'edit') this.focus = undefined;
         else focus.source = focus.proposal.cells[0].source;
       }
       delete focus.proposal;
@@ -172,14 +197,14 @@ export class Drafts {
 
 // Only the launcher's explicit user action can create a file. Once opened,
 // edits (including later drafts) always go through Jupyter's document model.
-export async function openDocument(directory, action, drafts) {
+export async function openDocument(directory, action, drafts, link) {
   const name = filename(action.name);
   if (action.mode === 'open') {
     await regularFile(directory, name);
     return name;
   }
   const starter = ['file', 'split'].includes(action.mode)
-    ? await starterCells(directory, action.source, action.mode === 'split' ? action.splitId ?? randomUUID() : undefined) : [];
+    ? await starterCells(directory, action.source, action.mode === 'split' ? action.splitId ?? randomUUID() : undefined, link) : [];
   if (action.mode === 'example') {
     const example = new Drafts();
     example.append([

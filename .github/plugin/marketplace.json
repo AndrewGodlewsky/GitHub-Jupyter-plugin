@@ -5,6 +5,6 @@
     "name": "copilot-jupyter",
     "source": "./",
     "description": "Split files into Python steps with Copilot, chat about individual cells and run selected code in Jupyter Notebook 7.",
-    "version": "0.5.0"
+    "version": "0.6.0"
   }]
 }

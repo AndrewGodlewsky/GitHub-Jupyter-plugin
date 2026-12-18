@@ -22,6 +22,7 @@ async function start(split = false) {
     if (file?.size > 50_000_000) throw new Error('Open larger files directly from the working folder.');
     const action = { type: 'start', folder: state.folder, mode: split ? 'split' : mode, name, source,
       document: file && JSON.parse(await file.text()) };
+    if (get('venv').checked) action.projectPython = true;
     if (sidebar) {
       await sidebar.switchNotebook(action);
       get('progress').hidden = true;
@@ -71,7 +72,7 @@ function choose(mode, source = '', file) {
     example: 'Start Jupyter to open the example. Run the first code cell, then try the chart.',
     open: 'Jupyter will save edits to this notebook in place.',
     copy: 'A copy will be saved in this folder. The original stays unchanged.',
-    file: /\.py$/i.test(source)
+    file: /\.(py|js|ts|sql|ps1)$/i.test(source)
       ? 'Copy this script into editable cells beside the original. Review the code before running it.'
       : 'Create a notebook beside this file with a starter cell that references it. The original stays unchanged.',
   }[mode];
@@ -159,6 +160,7 @@ async function browse(folder) {
     if (next.error) throw new Error(next.error);
     if (next.path && !sidebar) return location.replace(next.path);
     state = next;
+    get('environment').hidden = !next.hasProjectPython;
     get('search').value = '';
     renderPath();
     choose('new');

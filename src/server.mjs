@@ -5,12 +5,14 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createSupport, info } from './support.mjs';
 import { Drafts, listFolder, openDocument, resolveFolder, suggestedName } from './notebook.mjs';
-import { startJupyter } from './kernel.mjs';
+import { projectPython, startJupyter } from './kernel.mjs';
 
 const assets = new Map([
   ['', ['panel/index.html', 'text/html']],
   ['files.html', ['panel/index.html', 'text/html']],
   ['workspace.mjs', ['panel/workspace.mjs', 'text/javascript']],
+  ['inspect.mjs', ['panel/inspect.mjs', 'text/javascript']],
+  ['tools.mjs', ['panel/tools.mjs', 'text/javascript']],
   ['workspace.css', ['panel/workspace.css', 'text/css']],
   ['app.js', ['panel/app.js', 'text/javascript']],
   ['bridge.mjs', ['panel/bridge.mjs', 'text/javascript']],
@@ -86,16 +88,18 @@ export async function startServer({ directory, name, send, launch = startJupyter
   const controller = new AbortController();
   const drafts = new Drafts();
   const sockets = new Set();
-  let starting, runtime, path, active, splitId, workingFolder = '';
+  let starting, runtime, path, active, splitId, interpreter, link, workingFolder = '';
   async function start(action) {
     if (path) return path;
     if (starting) return starting;
     starting = (async () => {
       const working = await resolveFolder(directory, action.folder);
+      interpreter = action.projectPython === true ? await projectPython(directory) : undefined;
+      if (action.projectPython && !interpreter) throw new Error('Project .venv is unavailable. Refresh and retry.');
       if (!runtime) {
         record('starting');
         try {
-          runtime = await launch({ directory: working, base, signal: controller.signal, record, onExit() {
+          runtime = await launch({ directory: working, interpreter, base, signal: controller.signal, record, onExit() {
             record('stopped');
             runtime = null;
             path = null;
@@ -107,7 +111,8 @@ export async function startServer({ directory, name, send, launch = startJupyter
       try {
         if (await resolveFolder(directory, action.folder) !== working) throw new Error('Folder changed. Refresh and retry.');
         splitId = action.mode === 'split' ? randomUUID() : undefined;
-        active = await openDocument(working, { ...action, splitId }, drafts);
+        link = undefined;
+        active = await openDocument(working, { ...action, splitId }, drafts, value => { link = value; });
         workingFolder = action.folder ?? '';
       } catch (error) {
         record('fileError');
@@ -152,15 +157,22 @@ export async function startServer({ directory, name, send, launch = startJupyter
         }
         if (action.type === 'start') return json({ path: await start(action) });
         if (!path) throw new Error('Start Jupyter first.');
+        if (link && action.type === 'sourcePreview') return json(await link.preview(action.parts));
+        if (link && action.type === 'sourceApply') {
+          await link.apply(action.token);
+          return json({ ok: true });
+        }
         if (action.type === 'leave') {
           if (action.path !== active || drafts.pending.length || drafts.focus?.proposal) {
             throw new Error('Finish reviewing pending changes before switching files.');
           }
-          drafts.focus = splitId = active = path = undefined;
+          link = drafts.focus = splitId = active = path = undefined;
           await runtime?.close();
           runtime = null;
         } else if (action.type === 'review') {
+          const target = drafts.focus && { ...drafts.focus };
           drafts.review(action);
+          if (action.decision === 'apply') link?.remap(target);
         } else if (action.type === 'previewed' && action.cellId === splitId) {
           splitId = undefined;
         } else if (action.type === 'ack' && Array.isArray(action.ids)) {
@@ -184,10 +196,11 @@ export async function startServer({ directory, name, send, launch = startJupyter
       if (route === 'logs') return json({ logs: support.logs() });
       if (route === 'state' || route.startsWith('state?')) {
         const folder = new URL(req.url, origin).searchParams.get('folder') ?? '';
-        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path, workingFolder, canAsk: Boolean(send) });
+        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path, workingFolder,
+          canAsk: Boolean(send), hasProjectPython: Boolean(await projectPython(directory)) });
       }
       if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active,
-        focus: drafts.focus, splitId });
+        focus: drafts.focus, splitId, sourceLink: link?.info, projectPython: Boolean(interpreter) });
       if (!assets.has(route)) return json({ error: 'Not found' }, 404);
       const [asset, mime] = assets.get(route);
       const data = await readFile(new URL('../' + asset, import.meta.url));

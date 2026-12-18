@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-12-17
+
+Inspect variables, pin watches and trace runs. Preview dependencies, compare outputs, restore edits and sync changes back to linked scripts. Ask Copilot to debug, generate tests or reorganize selected steps. Run JavaScript, TypeScript, PowerShell and SQLite cells, or opt into a trusted project Python environment.
+
 ## 0.5.0 — 2026-12-17
 
 The original cell cards, play buttons and Run selected are back with Jupyter 7 editors, widgets and autosave. Use Split with AI to turn a text file into steps or Talk to AI to revise one cell in main chat. Review changes before applying them. Switch to Classic Jupyter at any time.

@@ -19,8 +19,8 @@ def main():
     spec = Path(os.environ["JUPYTER_DATA_DIR"]) / "kernels" / "python3"
     spec.mkdir(parents=True)
     (spec / "kernel.json").write_text(json.dumps({
-        "argv": [sys.executable, "-I", "-m", "ipykernel_launcher", "-f", "{connection_file}"],
-        "display_name": "Python 3 (Copilot)", "language": "python",
+        "argv": [options.get("interpreter") or sys.executable, "-I", str(Path(__file__).with_name("step_kernel.py")), "-f", "{connection_file}"],
+        "display_name": "Python 3 (.venv)" if options.get("interpreter") else "Python 3 (Copilot)", "language": "python",
         "metadata": {"supported_encryption": ["curve"], "debugger": True},
     }), encoding="utf-8")
 

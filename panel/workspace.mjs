@@ -1,14 +1,25 @@
+import { createTracker, inspector } from './inspect.mjs';
+import { cellTools, languageOf } from './tools.mjs';
+
 // Keep Jupyter's live editors and output widgets. Controls refer to stable cell
 // IDs because cell indices change when users insert, move or delete a step.
 export function applyProposal(model, focus) {
   const index = model.cells.findIndex(c => c.id === focus.cellId);
   const cell = model.cells[index];
-  if (!cell || cell.cell_type !== focus.kind || cell.getSource() !== focus.source) {
+  const targets = focus.selection ?? [focus];
+  const indices = targets.map(t => model.cells.findIndex(c => c.id === t.cellId));
+  if (!cell || targets.some((t, i) => indices[i] < 0 || (i && indices[i] <= indices[i - 1]) ||
+      model.cells[indices[i]].cell_type !== t.kind || model.cells[indices[i]].getSource() !== t.source)) {
     throw new Error('This cell changed or was removed. Dismiss the proposal and share the current version.');
   }
   const changes = focus.proposal.cells;
   model.transact(() => {
-    if (!focus.split && cell.cell_type === changes[0].cell_type) {
+    if (focus.purpose === 'tests') {
+      model.insertCells(index + 1, changes);
+    } else if (focus.selection) {
+      for (const position of indices.reverse()) model.deleteCell(position);
+      model.insertCells(index, changes);
+    } else if (!focus.split && cell.cell_type === changes[0].cell_type) {
       cell.setSource(changes[0].source);
       if (cell.cell_type === 'code') {
         cell.setOutputs([]);
@@ -21,17 +32,27 @@ export function applyProposal(model, focus) {
   });
 }
 
-export async function runSteps(book, commands, ids, cancelled = () => false) {
+export async function runSteps(book, commands, ids, cancelled = () => false, tracker) {
   const steps = book.model.sharedModel.cells.filter(c => ids.has(c.id) && c.cell_type === 'code')
     .map(cell => ({ cell, source: cell.getSource() }));
-  for (const { cell, source } of steps) {
-    if (cancelled()) break;
-    const index = book.model.sharedModel.cells.indexOf(cell);
-    if (index < 0 || cell.getSource() !== source) throw new Error('A selected step changed. Review it before running again.');
-    book.deselectAll();
-    book.activeCellIndex = index;
-    if (book.activeCell?.model.sharedModel !== cell) throw new Error('Could not select this step.');
-    if (await commands.execute('notebook:run-cell') !== true) break;
+  let completed = 0;
+  try {
+    for (const { cell, source } of steps) {
+      if (cancelled()) break;
+      const index = book.model.sharedModel.cells.indexOf(cell);
+      if (index < 0 || cell.getSource() !== source) throw new Error('A selected step changed. Review it before running again.');
+      book.deselectAll();
+      book.activeCellIndex = index;
+      if (book.activeCell?.model.sharedModel !== cell) throw new Error('Could not select this step.');
+      completed++;
+      tracker?.begin(cell);
+      let ok = false;
+      try { ok = await commands.execute('notebook:run-cell') === true; }
+      finally { tracker?.finish(cell, ok); }
+      if (!ok) break;
+    }
+  } finally {
+    for (const { cell } of steps.slice(completed)) tracker?.skipped(cell);
   }
 }
 
@@ -96,7 +117,7 @@ export function mountWorkspace(panel, app, api, share) {
   const message = el('span');
   const focusBar = el('div', '', 'cj-focus');
   let focus, canAsk = false, running = false, cancelled = false, leaving = false, classic = false;
-  let timeout;
+  let timeout, inspect, projectPython = false;
   const kernel = () => panel.sessionContext.session?.kernel;
   const busy = () => running || ['busy', 'starting', 'restarting'].includes(kernel()?.status);
   const tell = text => {
@@ -141,13 +162,18 @@ export function mountWorkspace(panel, app, api, share) {
     layout();
   });
   const run = button('▶  Run selected', () => execute(selected), 'cj-primary');
+  const tracker = createTracker(model, () => { update(); inspect?.update(); });
+  const canChat = () => canAsk && !document.body.classList.contains('cj-hide-ask');
+  const shared = { panel, tracker, model, api, share, kernel, busy, execute, canChat, tell, el, button, dialog, layout };
+  const tools = cellTools(shared);
+  const discuss = button('Talk about selection', () => tools.selection(model.cells.filter(c => selected.has(c.id))), 'cj-talk');
   const stop = button('■', guard(async () => {
     cancelled = true;
     await command('interrupt-kernel');
   }), '', 'Interrupt execution');
   const reset = button('↻', guard(() => command('restart-kernel')), '', 'Restart kernel and clear variables');
-  identity.append(logo, title, filesButton, button('Save .ipynb', save, 'cj-outline'), view);
-  bar.append(button('+ Code', add('code')), button('+ Text', add('markdown')), run, el('span', '', 'cj-spacer'), stop, reset);
+  identity.append(logo, title, filesButton, button('Inspect', () => inspect.toggle()), button('Save .ipynb', save, 'cj-outline'), view);
+  bar.append(button('+ Code', add('code')), button('+ Text', add('markdown')), run, discuss, el('span', '', 'cj-spacer'), stop, reset);
   note.append(message, focusBar);
   header.append(identity, bar, note);
   document.body.append(header, project);
@@ -155,6 +181,7 @@ export function mountWorkspace(panel, app, api, share) {
   panel.toolbar.hide?.();
   const resize = new ResizeObserver(layout);
   resize.observe(header);
+  inspect = inspector(shared);
   files(window.innerWidth >= 870);
 
   project.switchNotebook = async action => {
@@ -187,19 +214,35 @@ export function mountWorkspace(panel, app, api, share) {
 
   function update() {
     name.textContent = panel.context.path + (panel.context.model.dirty ? ' •' : '');
-    status.textContent = 'Python 3  ·  ' + (running ? 'Running' : kernel()?.status ?? 'Connecting');
-    run.disabled = !selected.size || busy();
-    run.textContent = '▶  Run selected' + (selected.size ? ' (' + selected.size + ')' : '');
+    status.textContent = (projectPython ? 'Project .venv' : 'Python 3') + '  ·  ' + (running ? 'Running' : kernel()?.status ?? 'Connecting');
+    const count = model.cells.filter(c => selected.has(c.id) && c.cell_type === 'code').length;
+    run.disabled = !count || busy();
+    run.textContent = '▶  Run selected' + (count ? ' (' + count + ')' : '');
+    discuss.hidden = !canChat() || selected.size < 2;
     stop.disabled = !busy();
     reset.disabled = running;
-    for (const row of rows.values()) row.play.disabled = busy();
+    for (const row of rows.values()) {
+      row.play.disabled = busy();
+      const cell = row.widget.model.sharedModel;
+      const info = tracker.state(cell);
+      if (!info || cell.cell_type !== 'code') continue;
+      const language = languageOf(info.source);
+      if (row.language !== language) {
+        row.language = language;
+        row.number.textContent = row.number.textContent.split('·')[0] + '·  ' + language;
+      }
+      row.timing.textContent = info.start != null ? 'Running' : info.stale ? 'Stale' : info.saved ? 'Saved' :
+        info.ran ? (info.failed ? 'Failed · ' : '✓ ') + info.duration + ' ms' : '';
+      row.timing.classList.toggle('cj-warning', Boolean(info.stale || info.failed));
+      row.more.textContent = info.failed ? 'Error help ⋯' : '⋯';
+    }
   }
   async function execute(ids) {
     if (busy() || leaving) return;
     running = true;
     cancelled = false;
     update();
-    try { await runSteps(book, commands, ids, () => cancelled || panel.isDisposed); }
+    try { await runSteps(book, commands, ids, () => cancelled || panel.isDisposed, tracker); }
     catch (error) { tell(error.message); }
     finally { running = false; update(); }
   }
@@ -207,7 +250,7 @@ export function mountWorkspace(panel, app, api, share) {
     if (target !== focus || leaving) throw new Error('This suggestion has changed. Open the current one.');
     if (decision === 'apply') {
       if (busy()) throw new Error('Wait for the kernel to finish before applying changes.');
-      applyProposal(model, target);
+      tracker.edit('AI proposal', () => applyProposal(model, target));
     }
     await api('command', { type: 'review', requestId: target.requestId,
       proposalId: target.proposal?.id, decision });
@@ -216,13 +259,16 @@ export function mountWorkspace(panel, app, api, share) {
   }
 
   function preview(target) {
-    const box = dialog(target.split ? 'Review proposed steps' : 'Review cell edit');
-    const cell = model.cells.find(c => c.id === target.cellId);
-    const stale = !cell || cell.getSource() !== target.source || cell.cell_type !== target.kind;
+    const box = dialog(target.purpose === 'tests' ? 'Review proposed tests' : target.split || target.selection ? 'Review proposed steps' : 'Review cell edit');
+    const targets = target.selection ?? [target];
+    const cells = targets.map(item => model.cells.find(c => c.id === item.cellId));
+    const stale = cells.some((c, i) => !c || c.getSource() !== targets[i].source || c.cell_type !== targets[i].kind);
     const warning = el('p', stale ? 'This cell changed or was removed. Copy any suggestions you want to keep, then dismiss.' :
-      'Apply replaces only this cell and clears its old output. No code will run.');
+      target.purpose === 'tests' ? 'Apply inserts tests after this cell. No code will run.' :
+      target.selection ? 'Apply replaces the selected cells at the first selected position. Intervening cells stay in the notebook. No code will run.' :
+        'Apply replaces only this cell and clears its old output. No code will run.');
     warning.setAttribute('role', 'status');
-    box.append(el('h3', 'Current cell'), el('pre', cell?.getSource() ?? 'Cell removed'));
+    for (const cell of cells) box.append(el('h3', 'Current cell ' + (model.cells.indexOf(cell) + 1)), el('pre', cell?.getSource() ?? 'Cell removed'));
     target.proposal.cells.forEach((c, i) => box.append(el('h3', 'Step ' + (i + 1) + ' · ' + c.cell_type), el('pre', c.source)));
     const actions = el('div', '', 'cj-actions');
     const decide = decision => async () => {
@@ -244,7 +290,7 @@ export function mountWorkspace(panel, app, api, share) {
     focusBar.replaceChildren();
     if (focus) {
       const index = model.cells.findIndex(c => c.id === focus.cellId);
-      const label = index < 0 ? 'Cell removed' : 'Cell ' + (index + 1);
+      const label = next.selection ? next.selection.length + ' cells' : index < 0 ? 'Cell removed' : 'Cell ' + (index + 1);
       focusBar.append(el('span', label + ' · ' + (focus.proposal ? 'Suggestion ready' : 'In main chat')));
       if (focus.proposal) focusBar.append(button('Review', () => preview(focus), 'cj-primary'));
       else focusBar.append(button('End chat focus', guard(() => review(focus, 'end'))));
@@ -264,7 +310,8 @@ export function mountWorkspace(panel, app, api, share) {
       update();
     };
     const play = button('▶', () => execute(new Set([cell.id])), 'cj-play', 'Run just this cell');
-    checkbox.hidden = play.hidden = cell.cell_type !== 'code';
+    checkbox.hidden = cell.cell_type === 'raw';
+    play.hidden = cell.cell_type !== 'code';
     const number = el('span', '', 'cj-number');
     const ask = button('Talk to AI', () => {
       if (focus?.proposal) preview(focus);
@@ -282,17 +329,20 @@ export function mountWorkspace(panel, app, api, share) {
       book.activeCellIndex = index;
       if (book.activeCell?.model.sharedModel === cell) await command('delete-cell');
     }), 'cj-remove', 'Delete this cell');
-    node.append(checkbox, play, number, el('span', '', 'cj-spacer'), ask, clear, remove);
+    const timing = el('small', '', 'cj-timing');
+    const more = button('⋯', () => tools.menu(cell), 'cj-more', 'Cell actions');
+    node.append(checkbox, play, number, timing, el('span', '', 'cj-spacer'), ask, more, clear, remove);
     node.addEventListener('mousedown', event => event.stopPropagation());
     node.addEventListener('click', event => event.stopPropagation());
     widget.node.prepend(node);
     widget.ready?.then(() => {
       if (rows.has(widget) && widget.node.firstChild !== node) widget.node.prepend(node);
     });
-    return { node, play, checkbox, ask, number, widget };
+    return { node, play, checkbox, ask, number, widget, timing, more };
   }
 
   function refreshRows() {
+    tracker.sync();
     const widgets = new Set(book.widgets);
     for (const [widget, row] of rows) {
       if (widgets.has(widget)) continue;
@@ -308,14 +358,14 @@ export function mountWorkspace(panel, app, api, share) {
         row = makeRow(widget, cell);
         rows.set(widget, row);
       } else if (row.node.parentNode !== widget.node) widget.node.prepend(row.node);
-      const focused = cell.id === focus?.cellId;
+      const focused = cell.id === focus?.cellId || focus?.selection?.some(item => item.cellId === cell.id);
       widget.node.classList.toggle('cj-target', focused);
       widget.node.classList.toggle('cj-checked', selected.has(cell.id));
       row.ask.hidden = !canAsk;
       row.ask.textContent = focused && focus.proposal ? 'Review changes' : 'Talk to AI';
       row.number.textContent = String(index + 1).padStart(2, '0') + '  ·  ' +
-        ({ markdown: 'Text', code: 'Code', raw: 'Source' }[cell.cell_type] ?? 'Cell');
-      row.checkbox.setAttribute('aria-label', 'Select code cell ' + (index + 1));
+        ({ markdown: 'Text', code: languageOf(cell.getSource()), raw: 'Source' }[cell.cell_type] ?? 'Cell');
+      row.checkbox.setAttribute('aria-label', 'Select cell ' + (index + 1));
     });
     for (const id of selected) if (!live.has(id)) selected.delete(id);
     update();
@@ -330,11 +380,15 @@ export function mountWorkspace(panel, app, api, share) {
   return {
     get leaving() { return leaving; },
     sync(data) {
+      projectPython = data.projectPython;
+      tools.sync(data.sourceLink);
       if (canAsk !== data.canAsk) { canAsk = data.canAsk; refreshRows(); }
       setFocus(data.focus);
       update();
     },
     dispose() {
+      tracker.dispose();
+      inspect.dispose();
       resize.disconnect();
       clearTimeout(timeout);
       for (const [signal, fn] of signals) signal?.disconnect(fn);
