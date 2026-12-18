@@ -100,7 +100,6 @@ function choose(mode, source = '', file) {
   get('name').readOnly = mode === 'open';
   get('reset').hidden = mode === 'new';
   get('welcome').hidden = mode !== 'new';
-  get('split').hidden = get('split-hint').hidden = mode !== 'file' || !state.canAsk;
   get('local').checked = true;
   get('method').hidden = mode !== 'file' || !state.canAsk;
   const script = /\.(py|js|ts|sql|ps1)$/i.test(source);

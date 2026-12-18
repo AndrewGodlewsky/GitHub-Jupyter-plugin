@@ -102,6 +102,9 @@ test('launcher recovers, previews local and AI choices, and creates only on expl
   await window.eval(await readFile('panel/app.js', 'utf8'));
   assert.equal(find('retry').disabled, false);
   await find('retry').onclick();
+  assert.equal(find('error').textContent, '');
+  assert.equal(find('retry').hidden, true);
+  assert.equal(find('method').hidden, true);
   find('name').value = 'My draft';
   find('name').oninput();
   find('example').click();
@@ -109,6 +112,7 @@ test('launcher recovers, previews local and AI choices, and creates only on expl
   find('reset').click();
   assert.equal(find('name').value, 'My draft');
   find('files').firstChild.click();
+  assert.equal(find('method').hidden, false);
   assert.match(find('destination').textContent, /keep both/);
   assert.equal(find('local').checked, true);
   find('split').click();
