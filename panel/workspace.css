@@ -45,6 +45,8 @@ body.cj-inspecting { --cj-right: clamp(255px, 24vw, 330px) }
 .cj-inside h3 { font-size: 13px; margin: 18px 0 0 }
 .cj-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 6px; margin-bottom: 14px }
 .cj-modal .cj-options button { border-color: var(--cj-line); text-align: left }
+.cj-modal .cj-regions button { display: block; width: 100%; border-color: var(--cj-line); text-align: left; margin: 6px 0 }
+.cj-regions code { display: block; color: var(--cj-muted); overflow: hidden; text-overflow: ellipsis; margin-top: 2px }
 .cj-modal .cj-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px,100%), 1fr)); gap: 12px }
 .cj-compare img { width: 100% }
 .cj-diff span { display: block }
@@ -77,8 +79,10 @@ body.cj-cards :is(#top-panel-wrapper, #menu-panel-wrapper, #spacer-widget-top, #
 .cj-identity { padding-block: 10px; gap: 8px }
 .cj-identity img { width: 34px; height: 34px }
 .cj-title { flex: 1; min-width: 100px }
-.cj-title strong, .cj-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.cj-title strong { font-size: 16px; font-weight: 650 }
+.cj-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cj-title strong { display: block; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; max-height: 3em; overflow: auto; unicode-bidi: isolate }
+.cj-title .cj-save-failed { color: var(--cj-brand); font-weight: 650 }
+.cj-note > span, .cj-modal h2 { overflow-wrap: anywhere }
 .cj-title span, .cj-number { color: var(--cj-muted); font-size: 12px }
 .cj-tools { border-top: 1px solid var(--cj-line); padding-block: 6px }
 .cj-guide { color: var(--cj-muted); font-size: 12px; margin-left: 8px }

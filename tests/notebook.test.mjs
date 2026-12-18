@@ -70,6 +70,8 @@ test('browse one level at a time and start in the selected folder without follow
   assert.deepEqual(listing.files, [{ name: 'Plot.ipynb', kind: 'notebook' }]);
   assert.deepEqual(launched, []);
   assert.match((await (await post(path)).json()).path, /\/notebooks\/Plot.ipynb$/);
+  assert.equal((await (await state(path)).json()).active, 'Plot.ipynb');
+  assert.equal((await (await fetch(server.url + 'drafts')).json()).workingFolder, path);
   assert.deepEqual(launched, [await realpath(nested)]);
 });
 
@@ -119,6 +121,13 @@ test('open does not change existing content, import copies all outputs and metad
   const copy = await openDocument(dir, { mode: 'copy', name, document }, queue);
   assert.notEqual(copy, name);
   assert.deepEqual(JSON.parse(await readFile(join(dir, copy), 'utf8')), document);
+  const duplicate = await openDocument(dir, { mode: 'duplicate', name, source: name, document: {} }, queue);
+  assert.equal(duplicate, 'Sample (2).ipynb');
+  assert.deepEqual(JSON.parse(await readFile(join(dir, duplicate), 'utf8')), document);
+  assert.equal(await readFile(join(dir, name), 'utf8'), JSON.stringify(document));
+  for (const source of ['../Sample.ipynb', 'data.csv', '.hidden.ipynb']) {
+    await assert.rejects(openDocument(dir, { mode: 'duplicate', name: 'bad', source }, queue));
+  }
   assert.equal(queue.pending.length, 1);
 });
 

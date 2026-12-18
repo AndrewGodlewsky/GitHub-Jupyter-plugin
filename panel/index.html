@@ -47,6 +47,7 @@
           <button id="example" type="button" class="secondary" disabled>Use plotting example</button>
         </div>
         <h2 id="selection" hidden></h2>
+        <label id="copy-option" hidden><input type="checkbox" id="duplicate"> Work on a copy</label>
         <fieldset id="method" hidden>
           <legend>How do you want to use this file?</legend>
           <label><input type="radio" name="method" id="local" checked><span><strong id="local-title"></strong><small id="local-hint"></small></span></label>
@@ -56,10 +57,11 @@
         <label for="name" id="label">Notebook name</label>
         <form id="new">
           <div class="filename"><input id="name" maxlength="110" required value="Untitled" autocomplete="off" aria-describedby="destination"><span>.ipynb</span></div>
-          <p id="destination"></p>
+          <p id="destination" aria-live="polite"></p>
+          <button type="button" id="existing" class="secondary" hidden></button>
           <label id="environment" hidden><input id="venv" type="checkbox"> Use trusted project .venv (requires ipykernel 7.4+)</label>
           <p id="error" role="alert"></p>
-          <button id="launch" type="submit" disabled>Create notebook</button>
+          <button id="launch" type="submit" aria-describedby="destination" disabled>Create notebook</button>
         </form>
         <div class="actions">
           <button type="button" class="secondary" id="reset" hidden>Start blank</button>

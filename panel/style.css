@@ -36,7 +36,13 @@ form { margin: 8px 0; flex-direction: column; align-items: stretch; gap: 8px }
 .filename span { padding-left: 8px }
 #launch { margin-top: 4px }
 #destination { font-size: 12px; overflow-wrap: anywhere }
+#destination bdi { display: block; color: var(--fg); font: 13px/1.5 Consolas, monospace; font-weight: 600 }
+#copy-option { display: flex; gap: 7px; align-items: center; margin: 8px 0 14px; cursor: pointer }
+#copy-option input { width: 16px; height: 16px; accent-color: var(--accent) }
+#copy-option:focus-within { outline: 2px solid #357dd7; outline-offset: 3px }
+#files [aria-current="true"]::after { content: 'Open'; color: var(--accent); margin-left: auto; font-size: 11px }
 #destination.warning { color: var(--accent) }
+#existing { overflow-wrap: anywhere; white-space: normal }
 #method { border: 0; padding: 0; margin: 0 0 10px; min-width: 0; display: grid; gap: 8px }
 #method legend { padding: 0 0 7px; font-weight: 600 }
 #method label { font-size: 13px; font-weight: 400; border: 1px solid var(--line); border-radius: 8px;

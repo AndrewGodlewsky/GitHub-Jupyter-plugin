@@ -59,6 +59,20 @@ async function regularFile(directory, name) {
   return path;
 }
 
+async function readNotebookCopy(directory, source) {
+  if (typeof source !== 'string' || !/\.ipynb$/i.test(source) || source.startsWith('.')) {
+    throw new Error('Choose a notebook from Files.');
+  }
+  const handle = await open(await regularFile(directory, source), 'r');
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > 50_000_000) throw new Error('Open notebooks over 50 MB in place.');
+    const text = await handle.readFile('utf8');
+    try { return JSON.parse(text); }
+    catch { throw new Error('Choose a valid .ipynb file.'); }
+  } finally { await handle.close(); }
+}
+
 async function starterCells(directory, source, splitId, link) {
   const path = await regularFile(directory, source);
   const extension = extname(source).toLowerCase();
@@ -222,8 +236,8 @@ export async function openDocument(directory, action, drafts, link) {
     document = { nbformat: 4, nbformat_minor: 5,
       metadata: { kernelspec: { name: 'python3', language: 'python', display_name: 'Python 3 (Copilot)' } },
       cells: [...starter, ...initial] };
-  } else if (action.mode === 'copy') {
-    document = action.document;
+  } else if (action.mode === 'copy' || action.mode === 'duplicate') {
+    document = action.mode === 'duplicate' ? await readNotebookCopy(directory, action.source) : action.document;
     if (document?.nbformat !== 4 || !Array.isArray(document.cells)) throw new Error('Choose an nbformat 4 notebook.');
   } else throw new Error('Choose New, Open or Import.');
 

@@ -6,6 +6,19 @@ let selection;
 let draftName;
 const inputName = () => get('name').value.trim().replace(/\.ipynb$/i, '');
 const splitting = () => selection.mode === 'file' && !get('method').hidden && get('split').checked;
+const projectPath = (folder, filename) => [folder, filename].filter(Boolean).join('/');
+const isCurrent = name => sidebar && name && projectPath(state.folder, name) ===
+  projectPath(state.workingFolder, sidebar.activeNotebook?.() ?? state.active);
+const selectsFile = () => ['file', 'open', 'duplicate'].includes(selection.mode);
+
+function availableName(name) {
+  const taken = new Set(state.files.map(item => item.name.toLowerCase()));
+  let candidate = name;
+  for (let i = 1; i < 1000 && taken.has(candidate.toLowerCase() + '.ipynb'); i++) {
+    candidate = name + ' (' + i + ')';
+  }
+  return candidate;
+}
 
 function describe() {
   const { mode, source } = selection;
@@ -16,22 +29,42 @@ function describe() {
     /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
   const problem = !opening && reserved ? 'Enter a name without folders, leading dots or reserved characters.' : '';
   get('name').setCustomValidity(problem);
-  const exists = !opening && state.files.some(item => item.name.toLowerCase() === name.toLowerCase() + '.ipynb');
-  get('destination').textContent = problem || (exists ? 'This name is taken. A number will be added to keep both files.' :
-    opening ? 'Edits save directly to this notebook.' : 'Saves in ' + (state.folder || state.root) + '.');
+  const filename = opening ? source : availableName(name) + '.ipynb';
+  const exists = !opening && filename !== name + '.ipynb';
+  const current = opening && isCurrent(source);
+  get('environment').hidden = Boolean(current || !state.hasProjectPython);
+  get('destination').textContent = problem || (current ? 'Already open. Your session will stay running.' :
+    opening ? 'Edits autosave directly to this notebook.' :
+    exists ? 'Name taken. To keep both files, the new notebook will be saved as' :
+    mode === 'duplicate' ? 'Future edits autosave to the copy' : 'New notebook will be saved to');
+  if (!problem) {
+    const path = document.createElement('bdi');
+    path.textContent = projectPath(state.folder, filename);
+    path.title = state.directory;
+    get('destination').append(path);
+  }
+  const existing = !problem && exists && mode === 'file' && state.files.find(item =>
+    item.kind === 'notebook' && item.name.toLowerCase() === name.toLowerCase() + '.ipynb');
+  get('existing').hidden = !existing;
+  if (existing) {
+    get('existing').textContent = 'Select existing ' + existing.name + ' instead';
+    get('existing').onclick = () => choose('open', existing.name);
+  }
   get('destination').classList.toggle('warning', Boolean(problem || exists));
-  get('launch').textContent = (split ? 'Create & preview for AI' : {
+  get('launch').textContent = current ? 'Back to notebook' : (split ? 'Create & preview for AI' : {
     new: 'Create notebook', open: 'Open notebook', copy: 'Create imported copy',
-    file: 'Create notebook', example: 'Create example notebook',
+    file: 'Create notebook', example: 'Create example notebook', duplicate: 'Create and open copy',
   }[mode]) + (sidebar ? '…' : '');
   get('hint').textContent = {
-    new: '', open: '', copy: 'Copy this notebook into the current folder, including its saved outputs.',
+    new: '', open: '', duplicate: isCurrent(source) ? 'Unsaved changes will be saved to the current notebook before copying it.' :
+      'The original stays unchanged. The copy includes saved outputs and metadata.',
+    copy: 'Copy this notebook into the current folder, including its saved outputs.',
     example: 'Run the first code cell to define hours. Then run the chart to see the result.',
     file: split ? 'For UTF-8 text up to 50,000 characters. A copy is saved locally even if you cancel sharing.' :
       (get('method').hidden ? get('local-hint').textContent : 'Your original file stays unchanged.'),
   }[mode];
   get('hint').hidden = !get('hint').textContent;
-  get('launch').title = opening ? 'Open ' + source : 'Create a new .ipynb in this folder';
+  get('launch').title = current ? 'Return to the open notebook' : opening ? 'Open ' + source : 'Create ' + filename;
 }
 function enable(enabled) {
   busy = !enabled;
@@ -45,7 +78,8 @@ async function start() {
   if (busy) return;
   const { mode, source, file } = selection;
   const split = splitting();
-  const name = mode === 'open' ? source : inputName();
+  if (mode === 'open' && isCurrent(source)) return sidebar.closeFiles();
+  const name = mode === 'open' ? source : availableName(inputName());
   enable(false);
   get('error').textContent = '';
   get('progress').hidden = false;
@@ -93,10 +127,13 @@ function choose(mode, source = '', file) {
   get('error').textContent = '';
   get('selection').hidden = mode === 'new';
   get('selection').textContent = mode === 'example' ? 'A week in focus' : source;
+  get('copy-option').hidden = !['open', 'duplicate'].includes(mode);
+  get('duplicate').checked = mode === 'duplicate';
   get('label').textContent = mode === 'new' ? 'Notebook name' : 'New notebook name';
   get('label').hidden = get('name').parentElement.hidden = mode === 'open';
   const stem = source.replace(/\.[^.]+$/, '').replace(/^\.+/, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '-');
-  get('name').value = mode === 'new' ? draftName ?? state.name : mode === 'open' ? source.slice(0, -6) : stem.slice(0, 110) || 'Untitled';
+  get('name').value = mode === 'new' ? draftName ?? state.name : mode === 'open' ? source.slice(0, -6) :
+    mode === 'duplicate' ? stem.slice(0, 105) + ' copy' : stem.slice(0, 110) || 'Untitled';
   get('name').readOnly = mode === 'open';
   get('reset').hidden = mode === 'new';
   get('welcome').hidden = mode !== 'new';
@@ -111,7 +148,7 @@ function choose(mode, source = '', file) {
   describe();
   document.querySelector('.workspace').scrollTop = 0;
   for (const row of get('files').querySelectorAll('[aria-pressed]')) {
-    row.setAttribute('aria-pressed', mode !== 'copy' && row.textContent === source);
+    row.setAttribute('aria-pressed', selectsFile() && row.textContent === source);
   }
 }
 
@@ -150,8 +187,12 @@ function renderFiles() {
       row.setAttribute('aria-label', 'Open folder ' + name);
       row.onclick = () => browse(state.folder ? state.folder + '/' + name : name);
     } else {
-      row.setAttribute('aria-pressed', selection.mode !== 'copy' && selection.source === name);
-      row.onclick = () => choose(kind === 'notebook' ? 'open' : 'file', name);
+      row.setAttribute('aria-pressed', selectsFile() && selection.source === name);
+      if (kind === 'notebook' && isCurrent(name)) row.setAttribute('aria-current', 'true');
+      row.onclick = () => {
+        if (row.getAttribute('aria-pressed') !== 'true') choose(kind === 'notebook' ? 'open' : 'file', name);
+        else get('launch').focus();
+      };
     }
     rows.append(row);
     count++;
@@ -194,7 +235,6 @@ async function browse(folder) {
     if (next.error) throw new Error(next.error);
     if (next.path && !sidebar) return location.replace(next.path);
     state = next;
-    get('environment').hidden = !next.hasProjectPython;
     get('search').value = '';
     renderPath();
     choose('new');
@@ -231,11 +271,16 @@ async function init() {
       const result = await (await fetch(folder ? 'state?folder=' + encodeURIComponent(folder) : 'state')).json();
       if (result.error) throw new Error(result.error);
       if (folder !== state.folder || busy) return;
+      state.active = result.active;
       document.dispatchEvent(new CustomEvent('cj-files', { detail: result.files }));
       get('count').textContent += ' · Updated';
     } catch (error) { get('error').textContent = error.message; }
   };
   get('local').onchange = get('split').onchange = describe;
+  get('duplicate').onchange = () => {
+    choose(get('duplicate').checked ? 'duplicate' : 'open', selection.source);
+    if (get('duplicate').checked) get('name').select();
+  };
   get('name').oninput = () => {
     if (selection.mode === 'new') draftName = get('name').value;
     get('error').textContent = '';
@@ -244,7 +289,7 @@ async function init() {
   get('name').onblur = () => { if (!get('name').readOnly) get('name').value = inputName(); };
   get('example').onclick = () => {
     choose('example', 'Focus hours.ipynb');
-    document.querySelector('#new button').focus();
+    get('launch').focus();
   };
   get('reset').onclick = () => { choose('new'); get('name').select(); };
   get('new').onsubmit = event => {
@@ -261,8 +306,8 @@ async function init() {
   document.addEventListener('cj-files', event => {
     if (busy || !state) return;
     state.files = event.detail;
-    if (['file', 'open'].includes(selection.mode) && !state.files.some(item =>
-      item.name === selection.source && item.kind === (selection.mode === 'open' ? 'notebook' : 'file'))) {
+    if (selectsFile() && !state.files.some(item =>
+      item.name === selection.source && item.kind === (selection.mode === 'file' ? 'file' : 'notebook'))) {
       choose('new');
       get('error').textContent = 'The selected file is no longer available. Choose another file.';
     }

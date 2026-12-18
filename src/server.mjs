@@ -196,10 +196,10 @@ export async function startServer({ directory, name, send, launch = startJupyter
       if (route === 'logs') return json({ logs: support.logs() });
       if (route === 'state' || route.startsWith('state?')) {
         const folder = new URL(req.url, origin).searchParams.get('folder') ?? '';
-        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path, workingFolder,
+        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path, workingFolder, active,
           canAsk: Boolean(send), hasProjectPython: Boolean(await projectPython(directory)) });
       }
-      if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active,
+      if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active, workingFolder,
         focus: drafts.focus, splitId, sourceLink: link?.info, projectPython: Boolean(interpreter) });
       if (!assets.has(route)) return json({ error: 'Not found' }, 404);
       const [asset, mime] = assets.get(route);

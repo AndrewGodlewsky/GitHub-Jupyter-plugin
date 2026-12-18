@@ -1,4 +1,4 @@
-# Usability review · 0.7.0
+# Usability review · 0.7.1
 
 The most important question for each control is “What will this affect?” A developer trying one expression should be able to predict which code runs, which file changes and what leaves the computer.
 
@@ -8,7 +8,7 @@ This review traced the launcher, notebook controls, Copilot bridge, inspector, f
 
 | Task | What made it hard to predict | What changed |
 | --- | --- | --- |
-| Open a project file | “Start Jupyter” could edit an existing file or create a new one. | The primary button names the action. The launcher identifies in-place edits, copies, destinations and name conflicts. Selecting an import method is reversible. |
+| Open a project file | “Start Jupyter” could edit an existing file or create a new one. | The primary button names the action. The launcher identifies in-place edits, copies, destinations and name conflicts. **Work on a copy** leaves the original alone. Selecting an import method is reversible. |
 | Run just the steps I want | The active editor, checked cards and Jupyter’s native selection can differ. | Each card has **Run**. Checking cards reveals their numbers, a code-cell count and **Uncheck all**. Run progress names the current cell. A failed batch reports how many steps were skipped. |
 | Ask about one section | An unrelated card could open a pending edit. Sharing output required understanding a global setting. | The preview names its target and offers a per-message output choice. Only the targeted cards offer review. **Review later** keeps the suggestion, **Dismiss** drops it and the approval button describes the edit. |
 | Protect code and results | Clearing output and deleting code were neighboring actions. Saving a notebook and updating the original script were easy to confuse. | **More** separates output cleanup, confirmed deletion and source review. A delete preview shows the cell and checks it again at confirmation. Writing to a linked file requires a reviewed diff. |
@@ -28,7 +28,7 @@ Use disposable, non-sensitive examples. Before each action, ask the tester to pr
 2. Check the first and last code cells. Run only the first card. The chart should stay idle. Use **Run 2 code cells** and confirm the average stays skipped. Clear the checks.
 3. Open **Talk to AI** on the first result. Exclude output, verify the preview and cancel. Send a separate request for a small edit. Defer review, reopen it from that same card and dismiss it.
 4. Preview deletion and cancel. Pin `len(hours)` in **Inspect**. Cancel a notebook reload and check that the watch and cell remain.
-5. Switch to a disposable script. Confirm the destination and check that saving edits only changes the notebook. Review the original-file diff and close it without writing.
+5. Reopen the example with **Work on a copy**. Edit and save. Check that the original still has its previous contents. Switch to a disposable script. Confirm the destination and check that saving edits only changes the notebook. Review the original-file diff and close it without writing.
 6. Repeat at a narrow width and with keyboard navigation. Check visible focus, Escape, focus return, scrolling, and the footer in both themes. Toggle **Classic Jupyter** and return to **Cell view** without losing edits.
 
 The simulated DOM tests cover state and commands. They cannot establish real host layout, keyboard routing, screen reader behavior or whether these labels are clear to a first-time user.

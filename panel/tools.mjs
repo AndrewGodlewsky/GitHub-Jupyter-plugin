@@ -130,11 +130,17 @@ export function cellTools({ model, tracker, api, share, kernel, busy, execute, c
   async function syncSource(cell) {
     const ids = link?.groups.find(group => group.includes(cell.id));
     if (!ids) throw new Error('Open the original script from Files to link its cells.');
-    const getParts = () => model.cells.filter(c => ids.includes(c.id)).map(c => ({ id: c.id, source: c.getSource() }));
+    const getParts = () => model.cells.filter(c => ids.includes(c.id)).map(c => {
+      if (c.cell_type === 'markdown') throw new Error('Use a code cell to update the script.');
+      return { id: c.id, source: c.getSource() };
+    });
     const parts = getParts();
     const change = await api('command', { type: 'sourcePreview', parts });
-    show('Apply to ' + change.name, (box, actions, action) => {
-      box.append(el('p', 'This writes the highlighted changes to the original file. Review the entire change before applying.'));
+    show('Review changes to ' + change.name, (box, actions, action) => {
+      const numbers = ids.map(id => model.cells.findIndex(c => c.id === id) + 1);
+      box.append(el('p', 'Only ' + (ids.length === 1 ? 'cell ' : 'cells ') + numbers.join(', ') +
+        ' will update the original script. Other notebook edits stay in the notebook.'),
+        el('p', '− Removed lines   ·   + Added lines'));
       const diff = el('pre', '', 'cj-diff');
       for (const line of diffLines(change.before, change.after, change.line)) {
         diff.append(el('span', line + '\n', line.startsWith('-') ? 'cj-minus' : line.startsWith('+') ? 'cj-plus' : ''));
@@ -147,6 +153,31 @@ export function cellTools({ model, tracker, api, share, kernel, busy, execute, c
         box.close();
         tell('Updated ' + change.name);
       }, 'cj-primary'));
+    });
+  }
+
+  async function reviewScript() {
+    const groups = link?.groups.filter(ids => ids.length) ?? [];
+    if (!groups.length) throw new Error('No cells are linked. Open the script from Files to create a new linked notebook.');
+    const entries = groups.map(ids => ids.map(id => model.cells.find(c => c.id === id)));
+    if (entries.length === 1 && entries[0].every(Boolean)) return syncSource(entries[0][0]);
+    show('Review changes to ' + link.name, (box, _, action) => {
+      box.append(el('p', 'Choose the part of the script to review. You’ll see a diff before anything is written.'));
+      const list = el('div', '', 'cj-regions');
+      for (const cells of entries) {
+        if (cells.some(c => !c || c.cell_type !== 'code')) {
+          list.append(el('p', 'This section needs its original linked code cells.'));
+          continue;
+        }
+        const label = (cells.length === 1 ? 'Cell ' : 'Cells ') + cells.map(c => model.cells.indexOf(c) + 1).join(', ');
+        const row = action(label, async () => {
+          await syncSource(cells[0]);
+          box.close();
+        });
+        row.append(el('code', cells[0].getSource().trim().split('\n')[0].slice(0, 100) || '(empty)'));
+        list.append(row);
+      }
+      box.append(list);
     });
   }
 
@@ -242,5 +273,5 @@ export function cellTools({ model, tracker, api, share, kernel, busy, execute, c
       }
     });
   }
-  return { menu, selection, sync(value) { link = value; } };
+  return { menu, selection, reviewScript, sync(value) { link = value; } };
 }

@@ -142,6 +142,61 @@ test('selected steps run in order, skip unchecked cells, stop on errors and prot
     new Set([a, b])), /changed/);
 });
 
+test('save retries, current file navigation and script preview have separate effects', async t => {
+  const { window } = new JSDOM('<body></body>');
+  globalThis.document = window.document;
+  globalThis.window = window;
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () {
+    this.dispatchEvent(new window.Event('close'));
+    this.remove();
+  };
+  let ui;
+  t.after(() => { ui?.dispose(); window.close(); delete globalThis.document; delete globalThis.window; delete globalThis.ResizeObserver; });
+  const model = notebook(t);
+  const book = content(model);
+  for (const widget of book.widgets) widget.node = document.createElement('article');
+  const actions = [];
+  const api = async (_, action) => {
+    actions.push(action);
+    return { name: 'Demo.py', before: 'a = 0', after: 'a = 1', line: 1, token: 'preview' };
+  };
+  let saves = 0;
+  const context = { path: 'Demo.ipynb', model: { dirty: true }, async save() {
+    if (!saves++) throw new Error('Failed');
+    context.model.dirty = false;
+  } };
+  ui = mountWorkspace({ content: book, context, sessionContext: {}, toolbar: {} }, { shell: {} }, api);
+  const find = selector => document.querySelector(selector);
+  const click = label => [...document.querySelectorAll('button')].find(b => b.textContent === label).onclick();
+  assert.equal([...document.querySelectorAll('button')].find(b => b.textContent === 'Review script…').hidden, true);
+  ui.sync({ workingFolder: 'reports', sourceLink: { name: 'Demo.py', groups: model.cells.map(c => [c.id]) } });
+  assert.equal(find('.cj-title strong').textContent, 'reports/Demo.ipynb');
+  const files = find('#cj-project');
+  await files.switchNotebook({ mode: 'open', folder: 'reports', name: 'Demo.ipynb' });
+  assert.equal(files.hidden, true);
+  const pending = files.switchNotebook({ mode: 'open', folder: 'other', name: 'Demo.ipynb' });
+  assert.deepEqual([...document.querySelectorAll('dialog pre')].map(n => n.textContent), ['reports/Demo.ipynb', 'other/Demo.ipynb']);
+  await click('Cancel');
+  await pending;
+  assert.equal(saves, 0);
+  await click('Save notebook');
+  assert.match(find('.cj-title span').textContent, /Save failed/);
+  await click('Retry save');
+  assert.match(find('.cj-note').textContent, /Saved reports\/Demo.ipynb.*Demo.py unchanged/);
+  assert.equal(saves, 2);
+  assert.deepEqual(actions, []);
+  await click('Review script…');
+  await find('.cj-regions button').onclick();
+  assert.equal(actions.length, 1);
+  assert.equal(actions[0].type, 'sourcePreview');
+  assert.equal(actions[0].parts[0].id, model.cells[0].id);
+  assert.match(find('dialog .cj-diff').textContent, /a = 0/);
+  await click('Apply to source file');
+  assert.deepEqual(actions[1], { type: 'sourceApply', token: 'preview' });
+});
+
 test('cell view wires Play, checkboxes, Classic Jupyter and consent to the clicked cell', async t => {
   const dom = new JSDOM('<body></body>');
   const { window } = dom;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 — 2026-12-18
+
+Open a project notebook in place or work on a copy. Preview the destination, return to the current notebook without restarting, and retry failed saves. Review linked script changes separately from Save notebook.
+
 ## 0.7.0 — 2026-12-17
 
 See which notebook will open or be created, which cells will run and what Copilot will receive. Review changes to the original script separately from saving the notebook. Find advanced actions under More and confirm before deleting a cell or reloading.

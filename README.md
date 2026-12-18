@@ -44,7 +44,7 @@ winget install --id astral-sh.uv -e
 1. Enter `/notebook` in chat. In **Files** on the left, browse your project and select a file. You can also name a blank notebook or choose **Import .ipynb copy…**.
 2. Check the destination, then choose **Create notebook**, **Create imported copy** or **Open notebook**. The first launch may take a few minutes while uv downloads Python and locked packages. Jupyter opens the notebook and can start its kernel. No draft cells run automatically.
 3. In a blank code cell, type `sum([4, 9, 8])` and press **Shift+Enter**. You should see **21** and move to the next cell.
-4. Save with **Ctrl+S** or **Cmd+S**. Reopen the same file from the launcher's working folder in a new canvas.
+4. Choose **Save notebook** or press **Ctrl+S** or **Cmd+S**. Check for **Saved** beside the notebook path. [See where changes go](#where-changes-go).
 
 If the canvas is missing, check **Customize → Installed** and start a fresh session. If the canvas opens but Python won't start, verify that `uv --version` works in a new terminal and restart the app.
 
@@ -78,7 +78,16 @@ Continue with follow-up edits to the same cell or choose **End chat focus**. Eac
 
 **Files** lists the current folder, including hidden items. Open a folder to browse it. Use the path above the filter or the up arrow to go back. The filter matches names in the current folder. **Refresh files** picks up changes on disk. In a narrow canvas the list moves above the launch controls.
 
-Choose a file, check the **Working folder**, then select **Open notebook** for an existing notebook or **Create notebook** for a new one. Browsing and selecting files leaves Python stopped. Jupyter uses the displayed folder for relative paths.
+Select a file to preview what will open. Check the suggested path before confirming. The path is relative to your project. Browsing and selecting files leaves Python stopped. Jupyter uses the displayed working folder for relative paths.
+
+### Where changes go
+
+- **Open notebook** edits the selected `.ipynb` in place. Jupyter can autosave edits, including new Copilot drafts. To protect the original, check **Work on a copy**, name it and choose **Create and open copy**. Copies include saved outputs and metadata and support notebooks up to 50 MB.
+- **Create notebook** saves a new `.ipynb` beside a script or data file. If `plot.ipynb` already exists when you select `plot.py`, choose **Select existing plot.ipynb instead** to resume your notebook. Confirm **Open notebook**. Opening an existing notebook does not restore the link to a script.
+- **Save notebook** saves the path in the header. Check for **Saved** before closing. If saving fails, keep the page open, check the folder permissions and choose **Retry save**.
+- **Review script…** opens a separate [review of a linked script](#apply-notebook-changes-to-a-script). Only **Apply to source file** writes the reviewed changes to that script.
+
+### What opens for each file type
 
 | Selection | What opens in Notebook 7 |
 | --- | --- |
@@ -111,7 +120,7 @@ History, snapshots, watches and the timeline are local to the open page. Refresh
 
 ### Apply notebook changes to a script
 
-Open a supported script from **Files**. Edit its code, choose **More → Review source changes…**, inspect the line diff and choose **Apply to source file**. For a split Python step, the preview covers its mapped code cells together. The plugin preserves surrounding code and refuses an update if the file changed on disk. Use version control for permanent history.
+Open a supported script from **Files** and create a notebook. Edit its code, choose **Review script…** beside **Save notebook** and select a section if prompted. You can also use **More → Review source changes…** on the linked cell. Check the removed and added lines, then choose **Apply to source file**. For a split Python step, the preview covers its linked code cells together. The plugin preserves surrounding code and refuses an update if the file changed on disk. Use version control for permanent history.
 
 Only a script selected in the current canvas gets a link. Reopening an existing notebook, importing it, mixing line endings or combining separate source regions can leave cells unlinked. A Python translation cannot be written over a script in another language.
 
@@ -145,7 +154,7 @@ Node and PowerShell cells launch a fresh local process per run with a 60-second 
 | **File** menu | Save, download or restore a checkpoint. Save before closing the canvas to keep recent changes. |
 | **Import .ipynb copy…** | Copy a local nbformat 4 notebook into the working folder, retaining outputs, attachments and metadata. Name collisions get a numeric suffix. |
 
-Copilot drafts queue until you start Jupyter. Ordinary drafts appear at the end of the active notebook. **Files** toggles the project sidebar, which opens by default on wide canvases. Choose a file there and confirm **Save and switch** to save the notebook and stop its kernel. Switching clears variables and ends cell chat. Open a separate canvas to keep two kernels running.
+Copilot drafts queue until you start Jupyter. Ordinary drafts appear at the end of the active notebook. **Files** toggles the project sidebar, which opens by default on wide canvases. Choose **Back to notebook** on the open file to keep the session. When changing files, check both paths and confirm **Switch notebooks** or **Save and switch** to stop the current kernel. Switching clears variables and ends cell chat. Open a separate canvas to keep two kernels running.
 
 ### Footer controls
 

@@ -121,7 +121,19 @@ test('launcher recovers, previews local and AI choices, and creates only on expl
   assert.equal(commands.length, 0);
   find('launch').click();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(commands, [{ type: 'start', folder: '', mode: 'split', name: 'plot', source: 'plot.py' }]);
+  assert.deepEqual(commands, [{ type: 'start', folder: '', mode: 'split', name: 'plot (1)', source: 'plot.py' }]);
+  assert.equal(find('destination').querySelector('bdi').textContent, 'plot (1).ipynb');
+  assert.equal(find('existing').hidden, false);
+  find('existing').click();
+  assert.equal(find('launch').textContent, 'Open notebook');
+  assert.equal(find('destination').querySelector('bdi').textContent, 'plot.ipynb');
+  find('duplicate').click();
+  assert.equal(find('launch').textContent, 'Create and open copy');
+  assert.equal(find('destination').querySelector('bdi').textContent, 'plot copy.ipynb');
+  assert.equal(commands.length, 1);
+  find('launch').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands[1], { type: 'start', folder: '', mode: 'duplicate', name: 'plot copy', source: 'plot.ipynb' });
 });
 
 test('launcher navigates, filters, refreshes and submits the selected file only on Create', async t => {
@@ -159,7 +171,7 @@ test('launcher navigates, filters, refreshes and submits the selected file only 
   refresh(files);
   assert.equal(find('#files [aria-pressed="true"]').textContent, 'My sales.csv');
   assert.equal(commands.length, 0);
-  find('#new button').click();
+  find('#launch').click();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(commands, [{ type: 'start', mode: 'file', name: 'My analysis', folder, source: 'My sales.csv' }]);
   assert.equal(find('#error').textContent, 'Test failure');

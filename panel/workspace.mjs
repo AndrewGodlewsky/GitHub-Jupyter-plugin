@@ -89,13 +89,16 @@ function dialog(title) {
   return box;
 }
 
-function confirmSwitch(action, current) {
-  const box = dialog('Save and switch files?');
-  const destination = [action.folder, action.name.replace(/\.ipynb$/i, '') + '.ipynb'].filter(Boolean).join('/');
-  box.append(el('p', 'Save ' + current + ' and ' + (action.mode === 'open' ? 'open ' : 'create ') + destination + '?'),
+const projectPath = (folder, file) => [folder, file].filter(Boolean).join('/');
+
+function confirmSwitch(action, current, dirty) {
+  const box = dialog(dirty ? 'Save and switch files?' : 'Switch notebooks?');
+  const destination = projectPath(action.folder, /\.ipynb$/i.test(action.name) ? action.name : action.name + '.ipynb');
+  box.append(el('h3', dirty ? 'Save changes and close' : 'Close saved notebook'), el('pre', current),
+    el('h3', action.mode === 'open' ? 'Open' : 'Create and open'), el('pre', destination),
     el('p', 'Switching ends cell chat and clears variables, watches, history and the timeline. Saved results stay in the notebook.'));
   const actions = el('div', '', 'cj-actions');
-  actions.append(button('Cancel', () => box.close()), button('Save and switch', () => box.close('switch'), 'cj-primary'));
+  actions.append(button('Cancel', () => box.close()), button(dirty ? 'Save and switch' : 'Switch notebooks', () => box.close('switch'), 'cj-primary'));
   box.append(actions);
   box.showModal();
   return new Promise(resolve => box.addEventListener('close', () => resolve(box.returnValue === 'switch'), { once: true }));
@@ -132,6 +135,8 @@ export function mountWorkspace(panel, app, api, share) {
   const focusBar = el('div', '', 'cj-focus');
   let focus, canAsk = false, running = false, cancelled = false, leaving = false, classic = false;
   let timeout, inspect, projectPython = false, progress = '';
+  let workingFolder = '', linkedScript, saveState;
+  const notebookPath = () => projectPath(workingFolder, panel.context.path);
   const kernel = () => panel.sessionContext.session?.kernel;
   const busy = () => running || ['busy', 'starting', 'restarting'].includes(kernel()?.status);
   const tell = text => {
@@ -150,14 +155,24 @@ export function mountWorkspace(panel, app, api, share) {
     book.mode = 'edit';
     book.activeCell?.editor?.focus();
   });
-  const save = button('Save', guard(async () => {
-    save.disabled = true;
-    save.textContent = 'Saving…';
+  function saving(_, value) {
+    saveState = value;
+    save.disabled = value === 'started';
+    save.textContent = save.disabled ? 'Saving…' : value === 'failed' ? 'Retry save' : 'Save notebook';
+    update();
+  }
+  const save = button('Save notebook', async () => {
+    saving(null, 'started');
     try {
       await panel.context.save();
-      tell(panel.context.model.dirty ? 'Newer edits are still unsaved.' : 'Notebook saved');
-    } finally { save.disabled = false; save.textContent = 'Save'; }
-  }), 'cj-outline', 'Save notebook to disk');
+      saving(null, 'completed');
+      tell(panel.context.model.dirty ? 'Newer edits are still unsaved.' : 'Saved ' + notebookPath() +
+        (linkedScript ? '. This save leaves ' + linkedScript + ' unchanged.' : ''));
+    } catch {
+      saving(null, 'failed');
+      tell('Could not save ' + notebookPath() + '. Keep this notebook open. Check folder permissions and retry.');
+    }
+  }, 'cj-outline');
 
   function layout() {
     document.documentElement.style.setProperty('--cj-top', header.offsetHeight + 'px');
@@ -207,6 +222,9 @@ export function mountWorkspace(panel, app, api, share) {
   const shared = { panel, tracker, model, api, share: startChat, kernel, busy, execute, canChat, tell, el, button, dialog, layout,
     inspectButton, deleteCell, hasProposal: () => Boolean(focus?.proposal) };
   const tools = cellTools(shared);
+  const reviewScript = button('Review script…', guard(() => tools.reviewScript()), 'cj-outline');
+  reviewScript.hidden = true;
+  reviewScript.setAttribute('aria-haspopup', 'dialog');
   const discuss = button('Talk about selection', () => tools.selection(model.cells.filter(c => selected.has(c.id))), 'cj-talk');
   const uncheck = button('Uncheck all', () => {
     selected.clear();
@@ -220,7 +238,7 @@ export function mountWorkspace(panel, app, api, share) {
     await command('interrupt-kernel');
   }), 'cj-stop', 'Stop the current run');
   const reset = button('Restart kernel…', guard(() => command('restart-kernel')), '', 'Restart kernel and clear variables');
-  identity.append(logo, title, filesButton, inspectButton, save, view);
+  identity.append(logo, title, filesButton, inspectButton, save, reviewScript, view);
   selection.append(summary, run, discuss, uncheck);
   bar.append(button('+ Code', add('code'), '', 'Add a code cell below the active cell'),
     button('+ Text', add('markdown'), '', 'Add a Markdown text cell below the active cell'),
@@ -234,12 +252,17 @@ export function mountWorkspace(panel, app, api, share) {
   resize.observe(header);
   inspect = inspector(shared);
   project.closeFiles = () => { files(false); filesButton.focus(); };
+  project.activeNotebook = () => panel.context.path;
   files(window.innerWidth >= 870);
 
   project.switchNotebook = async action => {
+    if (action.mode === 'open' && projectPath(action.folder, action.name) === notebookPath()) {
+      project.closeFiles();
+      return;
+    }
     if (busy() || leaving) throw new Error('Wait for the current run to finish.');
     if (focus?.proposal) throw new Error('Review or dismiss the AI proposal first.');
-    if (!await confirmSwitch(action, panel.context.path)) return;
+    if (!await confirmSwitch(action, notebookPath(), panel.context.model.dirty)) return;
     leaving = true;
     const lock = dialog('Saving and switching notebooks…');
     lock.oncancel = event => event.preventDefault();
@@ -275,11 +298,15 @@ export function mountWorkspace(panel, app, api, share) {
   }
 
   function update() {
-    name.textContent = name.title = panel.context.path;
+    name.textContent = name.title = notebookPath();
+    save.title = 'Save changes to ' + notebookPath() + (linkedScript ? ' only. Review script to update ' + linkedScript + '.' : '');
     const state = kernel()?.status;
     const runtime = { idle: 'Ready', busy: 'Running', starting: 'Starting', dead: 'Stopped', restarting: 'Restarting' }[state];
-    status.textContent = (projectPython ? 'Project .venv' : 'Python 3') + ' · ' + (progress || runtime || state || 'Connecting') +
-      (panel.context.model.dirty ? ' · Unsaved edits' : ' · Saved');
+    const savingStatus = saveState === 'failed' ? 'Save failed' : saveState === 'started' ? 'Saving…' :
+      panel.context.model.dirty ? 'Unsaved edits' : 'Saved';
+    status.textContent = savingStatus + ' · ' + (projectPython ? 'Project .venv' : 'Python 3') + ' · ' +
+      (progress || runtime || state || 'Connecting');
+    status.classList.toggle('cj-save-failed', saveState === 'failed');
     const numbers = [];
     let count = 0;
     model.cells.forEach((cell, index) => {
@@ -473,7 +500,7 @@ export function mountWorkspace(panel, app, api, share) {
   }
 
   const signals = [
-    [book.model.cells.changed, refreshRows], [panel.context.pathChanged, update],
+    [book.model.cells.changed, refreshRows], [panel.context.pathChanged, update], [panel.context.saveState, saving],
     [panel.context.model.stateChanged, update], [panel.sessionContext.statusChanged, update],
   ];
   for (const [signal, fn] of signals) signal?.connect(fn);
@@ -483,6 +510,10 @@ export function mountWorkspace(panel, app, api, share) {
     get leaving() { return leaving; },
     sync(data) {
       projectPython = data.projectPython;
+      workingFolder = data.workingFolder ?? '';
+      linkedScript = data.sourceLink?.name;
+      reviewScript.hidden = !data.sourceLink?.groups.some(ids => ids.length);
+      reviewScript.title = linkedScript ? 'Review changes to ' + linkedScript + ' before writing' : '';
       tools.sync(data.sourceLink);
       if (canAsk !== data.canAsk) { canAsk = data.canAsk; refreshRows(); }
       setFocus(data.focus);
