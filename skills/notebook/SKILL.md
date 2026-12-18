@@ -5,7 +5,7 @@ description: Open a Jupyter notebook in GitHub Copilot Desktop and write Python 
 
 # Notebook
 
-Open the installed `jupyter` canvas with `open_canvas`. Discover its provider from the canvas catalog if needed. Give it a short descriptive `input.title`. Reuse the active instance for follow-ups. The user can browse project folders in **Files**, choose a file and select **Start Jupyter**. Existing notebooks open in place. Selecting a script or data file creates a notebook beside it on launch. Only the user starts the server. If the user only wants to open a blank notebook, stop after opening and explain that step.
+Open the installed `jupyter` canvas with `open_canvas`. Discover its provider from the canvas catalog if needed. Give it a short descriptive `input.title`. Reuse the active instance for follow-ups. The user can browse project folders in **Files**, choose a file and select **Open notebook** or **Create notebook**. Existing notebooks open in place. Selecting a script or data file creates a notebook beside it on launch. Only the user starts the server. If the user only wants to open a blank notebook, stop after opening and explain that step.
 
 Use `invoke_canvas_action` with that instance and `append_cells`. For example:
 
@@ -22,7 +22,7 @@ Use `invoke_canvas_action` with that instance and `append_cells`. For example:
 
 ## Talk to AI and Split with AI
 
-For a request about one section, use the canvas instance and requestId supplied by **Talk to AI**. If the user has not selected a target, ask them to use that cell's **Talk to AI** button and **Send to chat**. To break down a project file, guide them to **Files → Split with AI** and let them preview the source first.
+For a request about one section, use the canvas instance and requestId supplied by **Talk to AI**. If the user has not selected a target, ask them to use that cell's **Talk to AI** button and **Send to chat**. To break down a project file, guide them to **Files → Split with AI → Create & preview for AI** and let them preview the source first.
 
 Use the existing `append_cells` action with the exact requestId as a sibling of cells. For example, replace the placeholder with the supplied ID.
 

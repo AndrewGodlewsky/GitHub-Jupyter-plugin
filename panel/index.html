@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Start Jupyter Notebook</title>
+  <title>Open or create a notebook</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="footer.css">
   <script type="module" src="footer.mjs"></script>
@@ -14,9 +14,11 @@
     <aside aria-label="Project files">
       <div class="heading">
         <h2>Files</h2>
+        <button id="reload" class="quiet" type="button" disabled>Refresh files</button>
         <button id="up" class="quiet" type="button" disabled title="Up one folder" aria-label="Up one folder">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V3m-6 6 6-6 6 6"/></svg>
         </button>
+        <button id="close-files" type="button" class="quiet" hidden>Close</button>
       </div>
       <nav id="crumbs" aria-label="Current folder"></nav>
       <div class="filter">
@@ -41,31 +43,36 @@
             </svg>
           </div>
           <h2>Run one idea at a time</h2>
-          <p>Choose a file or ask Copilot to draft cells. Review each step, then press play to see its output.</p>
-          <button id="example" class="secondary" disabled>Try a plotting example</button>
+          <p>Choose a project file in Files, or start a new notebook below. You decide which cells to run.</p>
+          <button id="example" type="button" class="secondary" disabled>Use plotting example</button>
         </div>
-        <p id="selection" hidden></p>
-        <label id="environment" hidden><input id="venv" type="checkbox"> Use trusted project .venv (requires ipykernel 7.4+)</label>
-        <label for="name" id="label">New notebook</label>
+        <h2 id="selection" hidden></h2>
+        <fieldset id="method" hidden>
+          <legend>How do you want to use this file?</legend>
+          <label><input type="radio" name="method" id="local" checked><span><strong id="local-title"></strong><small id="local-hint"></small></span></label>
+          <label><input type="radio" name="method" id="split"><span><strong>Split with AI</strong><small>Copy the text into a notebook. Preview it before sharing with Copilot.</small></span></label>
+        </fieldset>
+        <p id="hint" role="status"></p>
+        <label for="name" id="label">Notebook name</label>
         <form id="new">
-          <div class="filename"><input id="name" maxlength="110" required value="Untitled" autocomplete="off"><span>.ipynb</span></div>
-          <button type="submit" disabled>Start Jupyter</button>
+          <div class="filename"><input id="name" maxlength="110" required value="Untitled" autocomplete="off" aria-describedby="destination"><span>.ipynb</span></div>
+          <p id="destination"></p>
+          <label id="environment" hidden><input id="venv" type="checkbox"> Use trusted project .venv (requires ipykernel 7.4+)</label>
+          <p id="error" role="alert"></p>
+          <button id="launch" type="submit" disabled>Create notebook</button>
         </form>
-        <p id="hint">Choose a file to work with it, or start a blank notebook here.</p>
         <div class="actions">
-          <button type="button" class="secondary" id="split" hidden>Split with AI…</button>
-          <button type="button" class="secondary" id="reset" hidden>New notebook</button>
-          <button class="secondary" id="import" disabled>Import a copy</button>
+          <button type="button" class="secondary" id="reset" hidden>Start blank</button>
+          <button class="secondary" id="import" disabled>Import .ipynb copy…</button>
           <input type="file" id="file" accept=".ipynb" hidden>
         </div>
-        <p id="split-hint" hidden>Split with AI copies a UTF-8 file of up to 50,000 characters into a raw notebook cell. Review the copy before sending it to chat.</p>
         <p id="drafts" role="status"></p>
         <div id="progress" role="status" hidden><progress></progress><p>Starting Notebook 7… The first launch may download Python and packages with uv.</p></div>
-        <p id="error" role="alert"></p>
+        <button id="retry" type="button" hidden>Retry loading files</button>
         <footer>
           <strong>Working folder</strong>
           <p id="directory"></p>
-          <p>Start Jupyter launches a local server and Python kernel. Only open files you trust. Review cells before running them. Python can access files and the network.</p>
+          <p>Opening a notebook starts Jupyter locally. Cells wait for you to run them. Only run trusted code. It can access your files and the network.</p>
         </footer>
       </section>
     </div>

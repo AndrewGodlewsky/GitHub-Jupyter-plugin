@@ -29,7 +29,7 @@ function replaceSource(cell, source) {
   }
 }
 
-export function cellTools({ model, tracker, api, share, kernel, busy, execute, canChat, tell, el, button, dialog }) {
+export function cellTools({ model, tracker, api, share, kernel, busy, execute, canChat, tell, el, button, dialog, deleteCell, hasProposal }) {
   let link;
   const close = box => button('Close', () => box.close());
   const requireIdle = () => { if (busy()) throw new Error('Wait for the current step to finish.'); };
@@ -154,14 +154,21 @@ export function cellTools({ model, tracker, api, share, kernel, busy, execute, c
     const isCode = cell.cell_type === 'code';
     const failed = isCode && snapshot(cell).failed;
     show('Cell ' + (model.cells.indexOf(cell) + 1) + ' actions', (box, _, action) => {
-      const group = el('div', '', 'cj-options');
-      const option = (label, fn) => group.append(action(label, async () => {
+      let group;
+      const section = title => {
+        group = el('div', '', 'cj-options');
+        box.append(el('h3', title), group);
+      };
+      const option = (label, fn, cls) => group.append(action(label, async () => {
         await fn();
         box.close();
-      }));
-      if (canChat()) {
+      }, cls));
+      if (canChat() && hasProposal()) {
+        box.append(el('p', 'Review or dismiss the current suggestion before asking Copilot for another change.'));
+      } else if (canChat()) {
+        section(failed ? 'Get help with this error' : 'Ask Copilot');
         const ask = (title, message, purpose = 'edit') => option(title, () => share(cell, false, { title, message, purpose }));
-        ask(failed ? 'Explain error' : 'Explain', 'Explain what this step does and why it produces this result.', 'discuss');
+        ask(failed ? 'Explain error' : 'Explain this cell', 'Explain what this step does and why it produces this result.', 'discuss');
         if (isCode) {
           ask(failed ? 'Fix error' : 'Debug', 'Diagnose this step and propose a minimal correction. Explain why it works.');
           if (failed) ask('Suggest alternatives', 'Suggest alternatives for this failure and compare tradeoffs.', 'discuss');
@@ -169,28 +176,57 @@ export function cellTools({ model, tracker, api, share, kernel, busy, execute, c
         }
         option('Split with AI…', () => share(cell, true));
       }
+      section(isCode ? 'Run and review' : 'Review changes');
       if (isCode) {
         option('Run with dependencies…', () => steps(cell, false));
         option('Copy standalone code…', () => steps(cell, true));
         option('Compare outputs', () => compare(cell));
       }
       option('Cell history', () => history(cell));
-      if (link?.groups.some(ids => ids.includes(cell.id))) option('Apply to source…', () => syncSource(cell));
-      box.append(group);
+      if (link?.groups.some(ids => ids.includes(cell.id))) {
+        section('Original file · ' + link.name);
+        option('Review source changes…', () => syncSource(cell));
+        box.append(el('p', 'Saving this notebook leaves the original file unchanged. Review the diff to write back to it.'));
+      }
       if (isCode) {
+        const details = el('details');
+        details.append(el('summary', 'Change language · ' + languageOf(cell.getSource())));
         const label = el('label', 'Cell language ');
         const language = el('select');
         for (const name of Object.keys(languages)) language.append(el('option', name));
         language.value = languageOf(cell.getSource());
         label.append(language);
-        box.append(label, action('Set language', () => {
+        details.append(label, action('Set language', () => {
           requireIdle();
           const source = cell.getSource();
           const next = languages[language.value] + source.slice(languages[languageOf(source)].length);
           if (source !== next) tracker.edit('language change', () => replaceSource(cell, next));
           box.close();
-        }), el('p', 'Language markers are visible in the source. Node and PowerShell use a fresh process per step. SQLite shares an in-memory database.'));
+        }), el('p', 'Changing language edits the first line and clears output. It does not translate your code. Node and PowerShell start fresh for each run.'));
+        box.append(details);
       }
+      section('Manage cell');
+      if (isCode && cell.getOutputs().length) option('Clear output', () => {
+        requireIdle();
+        cell.setOutputs([]);
+        cell.execution_count = null;
+        tell('Output cleared. Code and variables are unchanged.');
+      });
+      option('Delete cell…', () => {
+        requireIdle();
+        const source = cell.getSource();
+        const number = model.cells.indexOf(cell) + 1;
+        show('Delete cell ' + number + '?', (confirm, actions, decide) => {
+          actions.firstChild.textContent = 'Cancel';
+          confirm.append(el('p', 'This removes the cell and its output from this notebook.'),
+            el('pre', source || '(Empty cell)'));
+          actions.append(decide('Delete cell', async () => {
+            if (model.cells[number - 1] !== cell || source !== cell.getSource()) throw new Error('Cell changed. Review it again.');
+            await deleteCell(cell);
+            confirm.close();
+          }, 'cj-danger'));
+        });
+      }, 'cj-danger');
     });
   }
 

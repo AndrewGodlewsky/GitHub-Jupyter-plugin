@@ -63,7 +63,7 @@ test('bridge waits for the matching notebook, acknowledges inserts and detaches 
   assert.equal(toolbar.children.length, 0);
 });
 
-test('launcher handles untrusted filenames as text and stays idle until Start', async t => {
+test('launcher handles untrusted filenames as text and explains in-place edits before opening', async t => {
   const dom = new JSDOM(await readFile('panel/index.html', 'utf8'), { runScripts: 'outside-only' });
   const { window } = dom;
   t.after(() => window.close());
@@ -79,10 +79,48 @@ test('launcher handles untrusted filenames as text and stays idle until Start', 
   assert.equal(window.document.querySelector('#files button').textContent, '<img src=x>.ipynb');
   window.document.querySelector('#files button').click();
   assert.equal(window.document.querySelector('#name').readOnly, true);
+  assert.equal(window.document.querySelector('#launch').textContent, 'Open notebook');
+  assert.match(window.document.querySelector('#destination').textContent, /directly/);
   assert.deepEqual(requests, ['state', 'drafts']);
 });
 
-test('launcher navigates, filters, refreshes and submits the selected file only on Start', async t => {
+test('launcher recovers, previews local and AI choices, and creates only on explicit submit', async t => {
+  const { window } = new JSDOM(await readFile('panel/index.html', 'utf8'), { runScripts: 'outside-only' });
+  t.after(() => window.close());
+  const find = id => window.document.getElementById(id);
+  const commands = [];
+  let attempts = 0;
+  window.fetch = async (route, options) => {
+    if (++attempts === 1) throw new Error('Offline');
+    if (route === 'command') {
+      commands.push(JSON.parse(options.body));
+      return { ok: false, json: async () => ({ error: 'Test failure' }) };
+    }
+    return { json: async () => ({ name: 'Demo', root: 'root', folder: '', canAsk: true,
+      files: [{ kind: 'file', name: 'plot.py' }, { kind: 'notebook', name: 'plot.ipynb' }], cells: [] }) };
+  };
+  await window.eval(await readFile('panel/app.js', 'utf8'));
+  assert.equal(find('retry').disabled, false);
+  await find('retry').onclick();
+  find('name').value = 'My draft';
+  find('name').oninput();
+  find('example').click();
+  assert.equal(find('launch').textContent, 'Create example notebook');
+  find('reset').click();
+  assert.equal(find('name').value, 'My draft');
+  find('files').firstChild.click();
+  assert.match(find('destination').textContent, /keep both/);
+  assert.equal(find('local').checked, true);
+  find('split').click();
+  assert.equal(find('launch').textContent, 'Create & preview for AI');
+  assert.match(find('hint').textContent, /cancel sharing/);
+  assert.equal(commands.length, 0);
+  find('launch').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, [{ type: 'start', folder: '', mode: 'split', name: 'plot', source: 'plot.py' }]);
+});
+
+test('launcher navigates, filters, refreshes and submits the selected file only on Create', async t => {
   const { window } = new JSDOM(await readFile('panel/index.html', 'utf8'), { runScripts: 'outside-only' });
   t.after(() => window.close());
   const find = selector => window.document.querySelector(selector);

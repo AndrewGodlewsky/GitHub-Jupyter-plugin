@@ -89,7 +89,7 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
       return control;
     }
     const showAsk = toggle('Show Talk to AI on cells and in the toolbar', settings.showAsk);
-    const includeOutput = toggle('Include text output in the sharing preview', settings.includeOutput);
+    const includeOutput = toggle('Include text output by default when sharing with Copilot', settings.includeOutput);
     const status = el('p', 'Applies here and to future notebooks on this computer.');
     status.setAttribute('role', 'status');
     const actions = el('div', '', 'cj-actions');
@@ -149,7 +149,7 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
     load(false);
   }
 
-  async function refresh() {
+  async function refresh(confirmed = false) {
     if (refreshButton.disabled) return;
     const busy = () => ['busy', 'starting', 'restarting'].includes(panel?.sessionContext?.session?.kernel?.status);
     if (notebook && !panel) return tell('Wait for the notebook to finish connecting.');
@@ -157,11 +157,13 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
     if (!notebook && doc.querySelector('#progress:not([hidden])')) return tell('Jupyter is starting.');
     refreshButton.disabled = true;
     try {
-      if (notebook && panel.context.model.dirty) {
-        open('Save before refreshing?');
+      if (notebook && !confirmed) {
+        const dirty = panel.context.model.dirty;
+        open(dirty ? 'Save before reloading?' : 'Reload notebook?');
         const actions = el('div', '', 'cj-actions');
-        actions.append(button('Cancel', () => dialog.close()), button('Save and refresh', async () => {
+        actions.append(button('Cancel', () => dialog.close()), button(dirty ? 'Save and reload' : 'Reload notebook', async () => {
           dialog.close();
+          if (!dirty) return refresh(true);
           refreshButton.disabled = true;
           try {
             await panel.context.save();
@@ -170,9 +172,10 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
             record('saveError');
             return tell('Save did not complete. Your notebook is still open.');
           } finally { refreshButton.disabled = false; }
-          await refresh();
+          await refresh(true);
         }, 'cj-primary'));
-        dialog.append(el('p', 'The notebook has unsaved changes. Save them to disk before reloading.'), actions);
+        if (dirty) dialog.append(el('p', 'Save unsaved edits to disk before reloading.'));
+        dialog.append(el('p', 'Reloading clears checked cells, watches, cell history and the run timeline. Saved outputs stay in the notebook.'), actions);
         return;
       }
       const folder = doc.getElementById('files')?.dataset.folder;
@@ -192,7 +195,8 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
     } finally { refreshButton.disabled = false; }
   }
 
-  const refreshButton = button('Refresh', refresh);
+  const refreshButton = button(notebook ? 'Reload notebook…' : 'Refresh files', () => refresh());
+  if (notebook) refreshButton.setAttribute('aria-haspopup', 'dialog');
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');

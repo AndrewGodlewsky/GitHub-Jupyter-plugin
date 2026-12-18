@@ -48,7 +48,7 @@ export function createTracker(model, changed) {
   function invalidate(index) {
     for (const cell of model.cells.slice(index)) {
       const info = state(cell);
-      if (info?.ran) info.stale = true;
+      if (info?.ran || info?.saved) info.stale = true;
     }
   }
   function updateSource(cell, reason = 'Manual edit') {
@@ -82,7 +82,13 @@ export function createTracker(model, changed) {
     }
     for (const cell of model.cells) {
       if (state(cell)) continue;
-      const listen = () => updateSource(cell, reason);
+      const listen = () => {
+        if (info.saved && !cell.getOutputs?.().length) {
+          info.saved = info.stale = false;
+          changed();
+        }
+        updateSource(cell, reason);
+      };
       const info = { cell, listen, source: cell.getSource(), saved: Boolean(cell.getOutputs?.().length) };
       states.set(cell.id, info);
       cell.changed?.connect(listen);
@@ -135,7 +141,7 @@ export function createTracker(model, changed) {
     } };
 }
 
-export function inspector({ panel, tracker, el, button, share, layout, tell, canChat }) {
+export function inspector({ panel, tracker, el, button, share, layout, tell, canChat, inspectButton }) {
   const book = panel.content;
   const model = book.model.sharedModel;
   const drawer = el('aside');
@@ -154,9 +160,13 @@ export function inspector({ panel, tracker, el, button, share, layout, tell, can
   const requests = new Map();
   function show(value) {
     drawer.hidden = !value;
+    inspectButton.setAttribute('aria-expanded', String(value));
     document.body.classList.toggle('cj-inspecting', value);
     layout();
-    if (value) switchTo(tab);
+    if (value) {
+      switchTo(tab);
+      tabs.querySelector('[aria-pressed="true"]')?.focus();
+    }
   }
   function entry(item, pinned = false) {
     const row = el('details', '', 'cj-variable');
@@ -184,9 +194,10 @@ export function inspector({ panel, tracker, el, button, share, layout, tell, can
     return row;
   }
   function render() {
+    const expanded = new Set([...results.querySelectorAll('details[open]')].map(row => row.dataset.key));
     results.replaceChildren();
     if (tab === 'Timeline') {
-      results.append(button('Clear timeline', () => { tracker.timeline.length = 0; render(); }));
+      if (tracker.timeline.length) results.append(button('Clear timeline', () => { tracker.timeline.length = 0; render(); }));
       for (const item of tracker.timeline) {
         const row = el('div', '', 'cj-event');
         row.append(el('strong', '#' + item.sequence + ' · Cell ' + item.number + ' · ' + item.status),
@@ -196,9 +207,15 @@ export function inspector({ panel, tracker, el, button, share, layout, tell, can
       if (!tracker.timeline.length) results.append(el('p', 'Run a cell to see its timing here.'));
     } else if (current) {
       if (current.watches.length) results.append(el('h3', 'Watches'));
-      for (const item of current.watches) results.append(entry(item, true));
+      function append(item, pinned) {
+        const row = entry(item, pinned);
+        row.dataset.key = (pinned ? 'watch-' : 'variable-') + item.name;
+        row.open = expanded.has(row.dataset.key);
+        results.append(row);
+      }
+      for (const item of current.watches) append(item, true);
       results.append(el('h3', 'Variables · ' + current.total));
-      for (const item of current.variables) results.append(entry(item));
+      for (const item of current.variables) append(item, false);
       for (const item of previous ?? []) {
         if (![...current.variables, ...current.watches].some(v => v.name === item.name)) results.append(el('small', item.name + ' · Removed'));
       }
@@ -233,20 +250,24 @@ export function inspector({ panel, tracker, el, button, share, layout, tell, can
   }
   function switchTo(name) {
     tab = name;
-    for (const node of tabs.children) node.setAttribute('aria-pressed', String(node.textContent === name));
+    for (const node of tabs.querySelectorAll('.cj-tab')) node.setAttribute('aria-pressed', String(node.textContent === name));
     content.replaceChildren();
     if (tab === 'Variables') {
       const line = el('div', '', 'cj-pin');
       line.append(field, button('Pin', () => pin(field.value)), button('↻', refresh, '', 'Refresh variables'));
-      content.append(line, el('small', 'Names, built-in container lookups and len().'));
+      content.append(el('strong', 'Watch a value'), line, el('small', 'Try a name, items[0] or len(items). Updates after each run.'));
       refresh();
     }
     content.append(results);
     render();
   }
   field.onkeydown = event => { if (event.key === 'Enter') pin(field.value); };
-  tabs.append(button('Variables', () => switchTo('Variables')), button('Timeline', () => switchTo('Timeline')),
-    button('×', () => show(false), '', 'Close inspector'));
+  const close = () => { show(false); inspectButton.focus(); };
+  drawer.onkeydown = event => {
+    if (event.key === 'Escape') { event.stopPropagation(); close(); }
+  };
+  tabs.append(button('Variables', () => switchTo('Variables'), 'cj-tab'), button('Timeline', () => switchTo('Timeline'), 'cj-tab'),
+    button('Close', close, '', 'Close inspector'));
   drawer.append(tabs, content);
   document.body.append(drawer);
 
@@ -290,6 +311,7 @@ export function inspector({ panel, tracker, el, button, share, layout, tell, can
   panel.sessionContext.statusChanged?.connect(status);
   connect();
   return {
+    close() { if (!drawer.hidden) show(false); },
     toggle() { show(drawer.hidden); },
     update() { if (!drawer.hidden && tab === 'Timeline') render(); },
     dispose() {

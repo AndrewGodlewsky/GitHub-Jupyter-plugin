@@ -49,7 +49,7 @@ test('repository, issue link, release history and launcher refresh match the ins
   find('dialog').close();
   let files;
   document.addEventListener('cj-files', event => { files = event.detail; });
-  await click('Refresh');
+  await click('Refresh files');
   assert.deepEqual(files, []);
   const list = document.createElement('div');
   list.id = 'files';
@@ -57,7 +57,7 @@ test('repository, issue link, release history and launcher refresh match the ins
   document.body.append(list);
   await mkdir(join(directory, list.dataset.folder));
   await writeFile(join(directory, list.dataset.folder, 'report.csv'), 'x');
-  await click('Refresh');
+  await click('Refresh files');
   assert.deepEqual(files, [{ name: 'report.csv', kind: 'file' }]);
 });
 
@@ -126,16 +126,16 @@ test('refresh protects busy kernels, unsaved notebooks and failed saves', async 
     sessionContext: { session: { kernel } },
     context: { model: { dirty: true }, save: async () => { attempts++; throw new Error('Failed'); } },
   });
-  await click('Refresh');
+  await click('Reload notebook…');
   assert.match(find('#cj-toast').textContent, /kernel/);
   assert.equal(attempts, 0);
   kernel.status = 'idle';
-  await click('Refresh');
+  await click('Reload notebook…');
   assert.ok(find('dialog').open);
   click('Cancel', 'dialog');
   assert.equal(attempts, 0);
-  await click('Refresh');
-  await click('Save and refresh', 'dialog');
+  await click('Reload notebook…');
+  await click('Save and reload', 'dialog');
   assert.equal(attempts, 1);
   assert.match(find('#cj-toast').textContent, /Save did not complete/);
 });
@@ -159,4 +159,9 @@ test('notebook refresh navigates to the current path only after saving succeeds'
   await document.querySelector('dialog .cj-primary').onclick();
   assert.equal(model.dirty, false);
   assert.deepEqual(navigations, ['/notebooks/Renamed.ipynb']);
+  await document.querySelector('nav svg').parentElement.onclick();
+  assert.match(document.querySelector('dialog').textContent, /clears checked cells, watches/);
+  assert.equal(document.querySelector('dialog .cj-primary').textContent, 'Reload notebook');
+  document.querySelector('dialog').close();
+  assert.equal(navigations.length, 1);
 });

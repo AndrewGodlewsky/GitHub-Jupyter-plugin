@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 — 2026-12-17
+
+See which notebook will open or be created, which cells will run and what Copilot will receive. Review changes to the original script separately from saving the notebook. Find advanced actions under More and confirm before deleting a cell or reloading.
+
 ## 0.6.0 — 2026-12-17
 
 Inspect variables, pin watches and trace runs. Preview dependencies, compare outputs, restore edits and sync changes back to linked scripts. Ask Copilot to debug, generate tests or reorganize selected steps. Run JavaScript, TypeScript, PowerShell and SQLite cells, or opt into a trusted project Python environment.

@@ -50,7 +50,7 @@ body.cj-inspecting { --cj-right: clamp(255px, 24vw, 330px) }
 .cj-diff span { display: block }
 .cj-diff .cj-plus { background: #37a56030 }
 .cj-diff .cj-minus { background: #ed535338 }
-.cj-cellbar button.cj-more { font-weight: bold; font-size: 14px }
+.cj-cellbar button.cj-more { font-weight: 550; font-size: 12px }
 .cj-timing { color: var(--cj-muted); font-size: 11px }
 .cj-timing.cj-warning { color: var(--cj-brand); font-weight: 600 }
 #cj-inspector button { border: none; border-radius: 5px; font: inherit; color: inherit; background: var(--cj-field); cursor: pointer; padding: 5px 8px }
@@ -68,8 +68,9 @@ body.cj-cards :is(#top-panel-wrapper, #menu-panel-wrapper, #spacer-widget-top, #
 }
 #cj-workspace {
   position: fixed; inset: 0 0 auto; z-index: 80; border-bottom: 1px solid var(--cj-line);
+  max-height: 46vh; overflow-y: auto;
 }
-.cj-identity, .cj-tools, .cj-cellbar, .cj-note, .cj-focus, .cj-modal .cj-actions {
+.cj-identity, .cj-tools, .cj-cellbar, .cj-note, .cj-focus, .cj-batch, .cj-modal .cj-actions {
   display: flex; align-items: center; gap: 5px;
 }
 .cj-identity, .cj-tools, .cj-note { padding-inline: clamp(8px, 2vw, 26px); flex-wrap: wrap }
@@ -80,18 +81,24 @@ body.cj-cards :is(#top-panel-wrapper, #menu-panel-wrapper, #spacer-widget-top, #
 .cj-title strong { font-size: 16px; font-weight: 650 }
 .cj-title span, .cj-number { color: var(--cj-muted); font-size: 12px }
 .cj-tools { border-top: 1px solid var(--cj-line); padding-block: 6px }
+.cj-guide { color: var(--cj-muted); font-size: 12px; margin-left: 8px }
+.cj-batch { flex: 1 0 100%; flex-wrap: wrap; background: var(--cj-tint); border-radius: 7px }
+.cj-summary { flex: 1 1 135px; padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cj-focus { flex-wrap: wrap }
 body:not(.cj-cards) .cj-tools, body:not(.cj-cards) .cj-cellbar, .cj-note:has(> span:empty):has(.cj-focus:empty),
 body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
 .cj-note { justify-content: space-between; padding-block: 4px; background: var(--cj-tint); font-size: 12px }
 .cj-spacer { flex: 1 }
-:is(#cj-workspace, .cj-cellbar, .cj-modal) button {
+:is([id="cj-workspace"], .cj-cellbar, .cj-modal) button {
   cursor: pointer; border: 1px solid transparent; border-radius: 7px; background: none;
   font: 550 13px/1.35 system-ui, sans-serif; padding: 7px 10px; color: inherit; white-space: nowrap;
 }
-:is(#cj-workspace, .cj-cellbar, .cj-modal) button:hover:enabled { background: var(--cj-hover) }
+:is([id="cj-workspace"], .cj-cellbar, .cj-modal) button:hover:enabled { background: var(--cj-hover) }
 :is(#cj-workspace, .cj-cellbar, .cj-modal) button:disabled { cursor: default; opacity: .45 }
 :is(#cj-workspace, .cj-cellbar, .cj-modal) button:focus-visible { outline: 2px solid var(--cj-focus) }
 #cj-workspace .cj-outline { border-color: var(--cj-line) }
+#cj-workspace .cj-stop, .cj-modal button.cj-danger { background: #b62431; color: white }
+#cj-workspace .cj-stop:hover:enabled, .cj-modal button.cj-danger:hover:enabled { background: #911b27 }
 :is(#cj-workspace, .cj-modal) .cj-primary { background: var(--cj-fg); color: var(--cj-paper) }
 :is(#cj-workspace, .cj-modal) .cj-primary:hover:enabled { background: var(--cj-brand) }
 #cj-workspace .cj-focus button { padding: 4px 8px }
@@ -102,7 +109,8 @@ body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
   padding: 0 0 6px; margin-block: 8px; box-sizing: border-box;
 }
 .cj-cards .jp-Cell.jp-mod-active { border-color: var(--cj-focus) }
-.cj-cards .jp-Cell:is(.cj-checked,.cj-target) { border-color: var(--cj-brand); box-shadow: inset 3px 0 var(--cj-brand) }
+.cj-cards .jp-Cell.cj-checked { border-color: var(--cj-brand); box-shadow: inset 3px 0 var(--cj-brand) }
+.cj-cards .cj-target .cj-talk { border-color: var(--cj-focus); color: var(--cj-fg) }
 .cj-cards .jp-Cell .jp-InputArea-editor { border: none; background: var(--cj-field); margin-right: 8px; border-radius: 6px }
 .cj-cards .jp-Cell .jp-InputArea-editor .cm-editor { background: transparent }
 .cj-cards .jp-Cell .jp-OutputArea { padding-block: 6px }
@@ -113,9 +121,9 @@ body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
 }
 .cj-cellbar input { width: 15px; height: 15px; margin: 0 4px; accent-color: var(--cj-brand); cursor: pointer }
 .cj-cellbar button { font-size: 12px; padding: 5px 7px; color: var(--cj-muted) }
-.cj-cellbar .cj-play { background: var(--cj-tint); color: var(--cj-brand); border-radius: 50%; width: 29px; height: 29px }
+.cj-cellbar .cj-play { background: var(--cj-tint); color: var(--cj-brand); padding-inline: 10px; min-height: 30px }
 .cj-cellbar .cj-talk { color: var(--cj-brand) }
-.cj-cellbar .cj-remove { font-size: 17px; line-height: 1 }
+.cj-cellbar .cj-more { border-color: var(--cj-line) }
 .cj-number { font-family: 'Cascadia Code', Consolas, monospace; white-space: pre; margin-left: 4px }
 .cj-modal {
   width: min(620px, 94vw); max-height: 86vh; overflow: auto; padding: 21px;
@@ -125,6 +133,10 @@ body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
 .cj-modal h2 { font-size: 18px; margin: 0 0 12px }
 .cj-modal h3 { font-size: 13px; margin: 14px 0 6px }
 .cj-modal p { color: var(--cj-muted); margin: 8px 0 }
+.cj-modal label { display: block; margin-block: 8px }
+.cj-modal [role="alert"] { color: var(--cj-brand) }
+.cj-modal :is(input, select, textarea, summary):focus-visible, #cj-inspector :focus-visible,
+.cj-cellbar input:focus-visible { outline: 2px solid var(--cj-focus); outline-offset: 2px }
 .cj-modal pre, .cj-modal textarea {
   display: block; box-sizing: border-box; width: 100%; max-height: 32vh; overflow: auto;
   white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--cj-field);
@@ -137,6 +149,8 @@ body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
   #cj-project { box-shadow: 6px 0 25px #0002; width: min(315px, 94vw) }
 }
 @media (max-width: 520px) {
+  .cj-guide { display: none }
+  .cj-summary { flex-basis: 100% }
   #cj-workspace button, .cj-cellbar button { padding: 5px 6px; font-size: 12px }
   .cj-identity { gap: 3px; padding-block: 6px }
   .cj-identity img { display: none }

@@ -43,32 +43,54 @@ export function showShare(cell, split, api, options = {}) {
   const cells = options.cells ?? [cell];
   let snapshots;
   try {
-    snapshots = cells.map(item => ({ ...shareData(item, footer?.settings.includeOutput), cellId: item.id, kind: item.cell_type }));
+    snapshots = cells.map(item => ({ ...shareData(item), cellId: item.id, kind: item.cell_type }));
   } catch (error) { window.alert(error.message); return; }
-  const [data] = snapshots;
+  const numbers = options.numbers ?? [];
   const dialog = document.createElement('dialog');
   dialog.className = 'cj-modal';
   const heading = document.createElement('h2');
-  heading.textContent = options.title ?? (split ? 'Split with AI' : 'Talk to AI');
+  heading.textContent = (options.title ?? (split ? 'Split with AI' : 'Talk to AI')) +
+    (numbers[0] ? ' · ' + (numbers.length > 1 ? 'Cells ' : 'Cell ') + numbers.join(', ') : '');
   dialog.setAttribute('aria-label', heading.textContent);
   const help = document.createElement('p');
-  help.textContent = 'Review what will be sent to your main Copilot chat. You decide whether to apply any suggested changes.';
+  const intent = {
+    discuss: 'Copilot will answer in main chat. No cells will change.',
+    tests: 'Review the proposed tests before inserting them below this cell.',
+    combine: 'Review one replacement for these cells before applying it.',
+    reorganize: 'Review the proposed order and code before replacing these cells.',
+  };
+  const output = document.createElement('label');
+  const include = document.createElement('input');
+  include.type = 'checkbox';
+  include.checked = footer?.settings.includeOutput ?? true;
+  output.append(include, ' Include text output with this message');
+  output.hidden = !snapshots.some(item => item.output);
+  const payload = () => snapshots.map(item => ({ ...item, output: include.checked ? item.output : '' }));
+  const previewLabel = document.createElement('h3');
+  previewLabel.textContent = 'What Copilot will receive';
   const preview = document.createElement('pre');
-  preview.textContent = snapshots.map((item, i) => (cells.length > 1 ? 'Selection ' + (i + 1) + ' · ' + item.kind + '\n' : '') +
-    item.source + (item.output ? '\n\nOutput\n' + item.output : '')).join('\n\n');
+  const renderPreview = () => {
+    preview.textContent = payload().map((item, i) => (cells.length > 1 ? 'Cell ' + (numbers[i] || i + 1) + ' · ' + item.kind + '\n' : '') +
+      item.source + (item.output ? '\n\nOutput\n' + item.output : '')).join('\n\n');
+  };
+  include.onchange = renderPreview;
+  renderPreview();
+  const prompt = document.createElement('label');
+  prompt.textContent = 'Message to Copilot';
   const message = document.createElement('textarea');
   message.maxLength = 2000;
   message.rows = 3;
-  message.placeholder = 'Optional message, or continue in main chat…';
+  message.placeholder = split ? 'Optional, e.g. show the result after each transformation' : 'Ask a question or describe a change…';
   message.setAttribute('aria-label', 'Message to Copilot');
   message.value = options.message ?? '';
+  prompt.append(message);
   const option = document.createElement('label');
   const steps = document.createElement('input');
   steps.type = 'checkbox';
   steps.checked = split && (!options.purpose || options.purpose === 'edit');
   steps.disabled = cell.cell_type === 'raw';
   option.append(steps, ' Split into small runnable Python steps');
-  option.hidden = Boolean(options.purpose && options.purpose !== 'edit');
+  option.hidden = Boolean(options.title || split);
   const mode = document.createElement('select');
   mode.setAttribute('aria-label', 'How to split');
   for (const name of Object.keys(splitModes)) {
@@ -76,8 +98,18 @@ export function showShare(cell, split, api, options = {}) {
     entry.textContent = name;
     mode.append(entry);
   }
-  mode.hidden = !steps.checked;
-  steps.onchange = () => { mode.hidden = !steps.checked; };
+  const splitLabel = document.createElement('label');
+  splitLabel.append('Split style ', mode);
+  const describe = () => {
+    splitLabel.hidden = !steps.checked;
+    help.textContent = (steps.checked ? splitModes[mode.value] + ' You can review the new Python steps before applying them.' :
+      intent[options.purpose] ?? 'Send a message now, or leave it blank and continue in main chat. You review edits before they apply.') +
+      (options.replacing ? ' Sending changes which cell your chat follows.' : '');
+  };
+  steps.onchange = mode.onchange = describe;
+  describe();
+  const problem = document.createElement('p');
+  problem.setAttribute('role', 'alert');
   const actions = document.createElement('div');
   actions.className = 'cj-actions';
   const cancel = document.createElement('button');
@@ -88,17 +120,29 @@ export function showShare(cell, split, api, options = {}) {
   send.className = 'cj-primary';
   send.onclick = async () => {
     send.disabled = true;
+    cancel.disabled = true;
+    send.textContent = 'Sending…';
+    dialog.oncancel = event => event.preventDefault();
     try {
-      if (cells.some((c, i) => c.getSource() !== snapshots[i].source)) throw new Error('Cell changed. Close and preview it again.');
+      if (options.isCurrent?.() === false || cells.some((c, i) => c.getSource() !== snapshots[i].source)) {
+        throw new Error('The selected cells changed. Close and preview them again.');
+      }
       const instruction = (steps.checked ? splitModes[mode.value] + '\n' : '') + message.value.trim();
-      await api('command', { type: 'ask', ...data, purpose: options.purpose,
-        selection: cells.length > 1 ? snapshots : undefined, instruction, split: steps.checked });
+      const included = payload();
+      await api('command', { type: 'ask', ...included[0], purpose: options.purpose,
+        selection: cells.length > 1 ? included : undefined, instruction, split: steps.checked });
       dialog.close();
-    } catch (error) { help.textContent = error.message; send.disabled = false; }
+      options.sent?.();
+    } catch (error) {
+      problem.textContent = error.message;
+      send.disabled = cancel.disabled = false;
+      send.textContent = 'Send to chat';
+      dialog.oncancel = null;
+    }
   };
   dialog.onclose = () => dialog.remove();
   actions.append(cancel, send);
-  dialog.append(heading, help, preview, option, mode, message, actions);
+  dialog.append(heading, option, splitLabel, help, prompt, previewLabel, output, preview, problem, actions);
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -113,7 +157,10 @@ export async function attach(panel, api = request) {
   button.className = 'jp-ToolbarButtonComponent';
   button.title = 'Preview the active cell and text output before sending to Copilot';
   const share = (cell, split = false, options) => showShare(cell, split || cell?.cell_type === 'raw', api, options);
-  button.onclick = () => share(panel.content.activeCell?.model.sharedModel);
+  button.onclick = () => {
+    const cell = panel.content.activeCell?.model.sharedModel;
+    if (cell) (workspace?.startChat ?? share)(cell, cell.cell_type === 'raw');
+  };
   button.hidden = true;
   panel.toolbar.node.append(button);
   footer?.connect(panel);
@@ -129,12 +176,13 @@ export async function attach(panel, api = request) {
       if (panel.isDisposed || workspace?.leaving || path !== panel.context.path) return;
       if (offline) { footer?.record('recovered'); offline = false; }
       button.hidden = !canAsk;
+      button.disabled = Boolean(data.focus?.proposal);
       workspace?.sync(data);
       if (canAsk && splitId && prompted !== splitId) {
         const cell = model.cells.find(c => c.id === splitId);
         if (cell) {
           prompted = splitId;
-          share(cell, true);
+          (workspace?.startChat ?? share)(cell, true);
           await api('command', { type: 'previewed', cellId: splitId });
         }
       }

@@ -156,7 +156,7 @@ export async function startServer({ directory, name, send, launch = startJupyter
           return json({ ok: true });
         }
         if (action.type === 'start') return json({ path: await start(action) });
-        if (!path) throw new Error('Start Jupyter first.');
+        if (!path) throw new Error('Open or create a notebook first.');
         if (link && action.type === 'sourcePreview') return json(await link.preview(action.parts));
         if (link && action.type === 'sourceApply') {
           await link.apply(action.token);

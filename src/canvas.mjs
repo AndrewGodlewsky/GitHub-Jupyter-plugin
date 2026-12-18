@@ -24,7 +24,7 @@ export async function registerCanvas({ createCanvas, joinSession }) {
   }
   const canvas = createCanvas({
     id: 'jupyter', displayName: 'Jupyter Notebook',
-    description: 'Open Jupyter Notebook 7. Append drafts before or after the user chooses a notebook and selects Start Jupyter. Never execute cells.',
+    description: 'Open Jupyter Notebook 7. Append drafts before or after the user opens or creates a notebook. Never execute cells.',
     inputSchema: object({ title: { type: 'string', maxLength: 120 } }),
     actions: [{
       name: 'append_cells',

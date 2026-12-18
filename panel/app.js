@@ -3,6 +3,36 @@ const sidebar = window.frameElement?.id === 'cj-project' ? window.frameElement :
 let busy = false;
 let state;
 let selection;
+let draftName;
+const inputName = () => get('name').value.trim().replace(/\.ipynb$/i, '');
+const splitting = () => selection.mode === 'file' && !get('method').hidden && get('split').checked;
+
+function describe() {
+  const { mode, source } = selection;
+  const split = splitting();
+  const opening = mode === 'open';
+  const name = inputName();
+  const reserved = !name || /^[.]/.test(name) || /[<>:"/\\|?*\x00-\x1f]/.test(name) ||
+    /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(name);
+  const problem = !opening && reserved ? 'Enter a name without folders, leading dots or reserved characters.' : '';
+  get('name').setCustomValidity(problem);
+  const exists = !opening && state.files.some(item => item.name.toLowerCase() === name.toLowerCase() + '.ipynb');
+  get('destination').textContent = problem || (exists ? 'This name is taken. A number will be added to keep both files.' :
+    opening ? 'Edits save directly to this notebook.' : 'Saves in ' + (state.folder || state.root) + '.');
+  get('destination').classList.toggle('warning', Boolean(problem || exists));
+  get('launch').textContent = (split ? 'Create & preview for AI' : {
+    new: 'Create notebook', open: 'Open notebook', copy: 'Create imported copy',
+    file: 'Create notebook', example: 'Create example notebook',
+  }[mode]) + (sidebar ? '…' : '');
+  get('hint').textContent = {
+    new: '', open: '', copy: 'Copy this notebook into the current folder, including its saved outputs.',
+    example: 'Run the first code cell to define hours. Then run the chart to see the result.',
+    file: split ? 'For UTF-8 text up to 50,000 characters. A copy is saved locally even if you cancel sharing.' :
+      (get('method').hidden ? get('local-hint').textContent : 'Your original file stays unchanged.'),
+  }[mode];
+  get('hint').hidden = !get('hint').textContent;
+  get('launch').title = opening ? 'Open ' + source : 'Create a new .ipynb in this folder';
+}
 function enable(enabled) {
   busy = !enabled;
   for (const element of document.querySelectorAll('main button,main input')) {
@@ -11,13 +41,15 @@ function enable(enabled) {
   get('up').disabled = busy || !state?.folder;
 }
 
-async function start(split = false) {
+async function start() {
   if (busy) return;
   const { mode, source, file } = selection;
-  const name = mode === 'open' ? source : get('name').value.trim();
+  const split = splitting();
+  const name = mode === 'open' ? source : inputName();
   enable(false);
   get('error').textContent = '';
   get('progress').hidden = false;
+  get('progress').scrollIntoView?.({ block: 'nearest' });
   try {
     if (file?.size > 50_000_000) throw new Error('Open larger files directly from the working folder.');
     const action = { type: 'start', folder: state.folder, mode: split ? 'split' : mode, name, source,
@@ -41,15 +73,17 @@ async function start(split = false) {
     get('error').textContent = error instanceof SyntaxError ? 'Choose a valid .ipynb file.' : error.message;
     get('progress').hidden = true;
     enable(true);
+    get('error').scrollIntoView?.({ block: 'nearest' });
   }
 }
 
 async function showDrafts() {
   try {
     const { cells } = await (await fetch('drafts')).json();
-    get('drafts').textContent = cells.length
+    const text = cells.length
       ? cells.length + ' Copilot draft cell' + (cells.length === 1 ? '' : 's') + ' will be added to the notebook you choose.'
-      : 'Use /notebook in chat to request cells. You decide what runs.';
+      : '';
+    if (get('drafts').textContent !== text) get('drafts').textContent = text;
     setTimeout(showDrafts, 1500);
   } catch { get('error').textContent = 'Canvas disconnected. Reopen it in Copilot.'; }
 }
@@ -57,25 +91,26 @@ async function showDrafts() {
 function choose(mode, source = '', file) {
   selection = { mode, source, file };
   get('error').textContent = '';
-  get('selection').hidden = mode !== 'file';
-  get('selection').textContent = mode === 'file' ? source : '';
-  get('label').textContent = { new: 'New notebook', open: 'Open existing notebook',
-    copy: 'Import a copy', file: 'New notebook for this file' }[mode];
+  get('selection').hidden = mode === 'new';
+  get('selection').textContent = mode === 'example' ? 'A week in focus' : source;
+  get('label').textContent = mode === 'new' ? 'Notebook name' : 'New notebook name';
+  get('label').hidden = get('name').parentElement.hidden = mode === 'open';
   const stem = source.replace(/\.[^.]+$/, '').replace(/^\.+/, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '-');
-  get('name').value = mode === 'new' ? state.name : mode === 'open' ? source.slice(0, -6) : stem.slice(0, 110) || 'Untitled';
+  get('name').value = mode === 'new' ? draftName ?? state.name : mode === 'open' ? source.slice(0, -6) : stem.slice(0, 110) || 'Untitled';
   get('name').readOnly = mode === 'open';
   get('reset').hidden = mode === 'new';
   get('welcome').hidden = mode !== 'new';
   get('split').hidden = get('split-hint').hidden = mode !== 'file' || !state.canAsk;
-  get('hint').textContent = {
-    new: 'Choose a file to work with it, or start a blank notebook here.',
-    example: 'Start Jupyter to open the example. Run the first code cell, then try the chart.',
-    open: 'Jupyter will save edits to this notebook in place.',
-    copy: 'A copy will be saved in this folder. The original stays unchanged.',
-    file: /\.(py|js|ts|sql|ps1)$/i.test(source)
-      ? 'Copy this script into editable cells beside the original. Review the code before running it.'
-      : 'Create a notebook beside this file with a starter cell that references it. The original stays unchanged.',
-  }[mode];
+  get('local').checked = true;
+  get('method').hidden = mode !== 'file' || !state.canAsk;
+  const script = /\.(py|js|ts|sql|ps1)$/i.test(source);
+  get('local-title').textContent = script ? 'Use original code' : 'Reference this file';
+  get('local-hint').textContent = script ? 'Copy the script into editable cells. No AI sharing.' :
+    /\.(csv|tsv)$/i.test(source) ? 'Add a cell to preview the first five rows when run.' :
+    /\.(md|txt|json|jsonl|xml|log|ya?ml)$/i.test(source) ? 'Add a cell to preview up to 2,000 characters when run.' :
+    'Add a cell to show the filename and size when run.';
+  describe();
+  document.querySelector('.workspace').scrollTop = 0;
   for (const row of get('files').querySelectorAll('[aria-pressed]')) {
     row.setAttribute('aria-pressed', mode !== 'copy' && row.textContent === source);
   }
@@ -111,7 +146,7 @@ function renderFiles() {
     if (kind === 'link' || (kind === 'notebook' && name.startsWith('.'))) {
       row.disabled = true;
       row.setAttribute('aria-disabled', 'true');
-      row.title = kind === 'link' ? 'Links and special files cannot be opened.' : 'Use Import a copy for hidden notebooks.';
+      row.title = kind === 'link' ? 'Links and special files cannot be opened.' : 'Use Import .ipynb copy for hidden notebooks.';
     } else if (kind === 'folder') {
       row.setAttribute('aria-label', 'Open folder ' + name);
       row.onclick = () => browse(state.folder ? state.folder + '/' + name : name);
@@ -166,8 +201,13 @@ async function browse(folder) {
     choose('new');
     renderFiles();
     get('files').scrollTop = 0;
+    get('retry').hidden = true;
   } catch (error) {
     get('error').textContent = error.message;
+    if (!state) {
+      busy = false;
+      get('retry').hidden = get('retry').disabled = false;
+    }
   } finally {
     if (state) enable(true);
   }
@@ -176,15 +216,38 @@ async function browse(folder) {
 async function init() {
   if (sidebar) {
     document.body.classList.add('sidebar');
-    document.querySelector('#new button').textContent = 'Save & switch…';
+    get('close-files').hidden = false;
+    get('close-files').onclick = () => sidebar.closeFiles();
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !get('search').value) sidebar.closeFiles();
+    });
   }
-  get('split').onclick = () => { if (get('new').reportValidity()) start(true); };
+  get('retry').onclick = async () => {
+    await browse('');
+    if (state && !sidebar) await showDrafts();
+  };
+  get('reload').onclick = async () => {
+    const folder = state.folder;
+    try {
+      const result = await (await fetch(folder ? 'state?folder=' + encodeURIComponent(folder) : 'state')).json();
+      if (result.error) throw new Error(result.error);
+      if (folder !== state.folder || busy) return;
+      document.dispatchEvent(new CustomEvent('cj-files', { detail: result.files }));
+      get('count').textContent += ' · Updated';
+    } catch (error) { get('error').textContent = error.message; }
+  };
+  get('local').onchange = get('split').onchange = describe;
+  get('name').oninput = () => {
+    if (selection.mode === 'new') draftName = get('name').value;
+    get('error').textContent = '';
+    describe();
+  };
+  get('name').onblur = () => { if (!get('name').readOnly) get('name').value = inputName(); };
   get('example').onclick = () => {
     choose('example', 'Focus hours.ipynb');
-    get('label').textContent = 'Plotting example';
     document.querySelector('#new button').focus();
   };
-  get('reset').onclick = () => choose('new');
+  get('reset').onclick = () => { choose('new'); get('name').select(); };
   get('new').onsubmit = event => {
     event.preventDefault();
     start();
@@ -205,6 +268,7 @@ async function init() {
       get('error').textContent = 'The selected file is no longer available. Choose another file.';
     }
     renderFiles();
+    describe();
   });
   await browse('');
   if (sidebar && state?.workingFolder) await browse(state.workingFolder);

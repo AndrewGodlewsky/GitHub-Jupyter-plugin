@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "copilot-jupyter",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Split files into Python steps with Copilot, chat about individual cells and run selected code in Jupyter Notebook 7.",
   "repository": "https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin",
   "keywords": ["notebook", "python", "jupyter", "canvas"],
