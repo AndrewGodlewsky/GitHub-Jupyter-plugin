@@ -28,7 +28,7 @@ const events = {
   missing: 'Cannot launch uv. Check installation and PATH.', timeout: 'Jupyter startup timed out',
   failed: 'Jupyter startup failed', stopped: 'Jupyter server stopped',
   document: 'Notebook opened', fileError: 'Notebook creation or open failed',
-  listError: 'Unable to list notebooks', proxyError: 'Cannot reach Jupyter',
+  listError: 'Unable to list files', proxyError: 'Cannot reach Jupyter',
   socket: 'WebSocket connected', socketError: 'WebSocket connection failed',
   connected: 'Notebook bridge ready', offline: 'Draft connection interrupted',
   recovered: 'Draft connection restored', bridgeError: 'Notebook bridge failed to initialize',

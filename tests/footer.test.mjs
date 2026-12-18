@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JSDOM } from 'jsdom';
@@ -39,7 +39,7 @@ async function fixture(t, notebook = false) {
 }
 
 test('repository, issue link, release history and launcher refresh match the installation', async t => {
-  const { find, click, document } = await fixture(t);
+  const { find, click, document, directory } = await fixture(t);
   assert.equal(find('nav a').href, info.repository);
   assert.equal(find('nav a:last-child').href, info.repository + '/issues/new');
   assert.equal(find('nav a:last-child').rel, 'noopener noreferrer');
@@ -51,6 +51,14 @@ test('repository, issue link, release history and launcher refresh match the ins
   document.addEventListener('cj-files', event => { files = event.detail; });
   await click('Refresh');
   assert.deepEqual(files, []);
+  const list = document.createElement('div');
+  list.id = 'files';
+  list.dataset.folder = 'More #1';
+  document.body.append(list);
+  await mkdir(join(directory, list.dataset.folder));
+  await writeFile(join(directory, list.dataset.folder, 'report.csv'), 'x');
+  await click('Refresh');
+  assert.deepEqual(files, [{ name: 'report.csv', kind: 'file' }]);
 });
 
 test('settings take effect immediately and persist for the next canvas without arbitrary fields', async t => {

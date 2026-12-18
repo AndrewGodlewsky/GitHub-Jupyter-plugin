@@ -41,7 +41,7 @@ Starting Notebook 7 requires [uv](https://docs.astral.sh/uv/getting-started/inst
 winget install --id astral-sh.uv -e
 ```
 
-1. Enter `/notebook` in chat. In the canvas, review the working folder and choose a name, an existing notebook or **Import a copy**.
+1. Enter `/notebook` in chat. In **Files** on the left, browse your project and select a file. You can also name a blank notebook or choose **Import a copy**.
 2. Select **Start Jupyter**. The first launch may take a few minutes while uv downloads Python and locked packages. Jupyter opens the notebook and can start its kernel. No draft cells run automatically.
 3. In a blank code cell, type `sum([4, 9, 8])` and press **Shift+Enter**. You should see **21** and move to the next cell.
 4. Save with **Ctrl+S** or **Cmd+S**. Reopen the same file from the launcher's working folder in a new canvas.
@@ -57,6 +57,22 @@ Put the data, totals and chart in separate cells. Leave them for me to run.
 
 The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot can append cells to that canvas. It does not capture arbitrary terminal commands, file edits or other chat responses.
 
+## Choose a project file
+
+**Files** lists the current folder, including hidden items. Open a folder to browse it. Use the path above the filter or the up arrow to go back. The filter matches names in the current folder. **Refresh** picks up changes on disk. In a narrow canvas the list moves above the launch controls.
+
+Choose a file, check the **Working folder**, then select **Start Jupyter**. Browsing and selecting files leaves Python stopped. Jupyter uses the displayed folder for relative paths.
+
+| Selection | What opens in Notebook 7 |
+| --- | --- |
+| Existing `.ipynb` | The original notebook. Saving updates it in place. |
+| Python `.py` | A new notebook containing editable code cells split at `# %%` lines. Use a UTF-8 script up to 2 MB. |
+| CSV or TSV | A new notebook with a pandas cell that reads up to 100 rows and displays the first five when run. |
+| Text, Markdown, JSON, JSONL, XML, YAML or logs | A new notebook with a cell to preview the first 2,000 characters. |
+| Other files | A new notebook with a Python `Path` and a cell to show the file name and size. |
+
+New notebooks are saved beside the selected file. You can change the suggested name. If it already exists, the plugin adds a number. Your original script or data file stays unchanged. Choose **New notebook** to clear the selection. Links and special files are listed but disabled. Use **Import a copy** for a hidden notebook or a notebook outside your project (up to 50 MB).
+
 ## Working in a notebook
 
 | Action | What happens |
@@ -69,7 +85,7 @@ The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot
 | **File** menu | Save, download or restore a checkpoint. Save before closing the canvas to keep recent changes. |
 | **Import a copy** | Copy a local nbformat 4 notebook into the working folder, retaining outputs, attachments and metadata. Name collisions get a numeric suffix. |
 
-Copilot drafts queue until you start Jupyter. Later drafts appear at the end of the active notebook without replacing unsaved edits. To work in another file, open another canvas instance. The launcher lists notebooks directly inside the working folder. For a file elsewhere, import a copy (up to 50 MB) or start a session in its folder. Opening an existing file edits it in place. An imported copy uses the new working folder for relative paths.
+Copilot drafts queue until you start Jupyter. Later drafts appear at the end of the active notebook without replacing unsaved edits. To work in another file, open another canvas instance. An imported copy uses the new working folder for relative paths.
 
 ### Footer controls
 
@@ -114,3 +130,4 @@ Tests use a simulated Copilot session, a simulated DOM, Jupyter's shared documen
 3. Choose **Ask Copilot** on non-sensitive sample code. Test both cancel and send. Confirm the response arrives in the same chat.
 4. Save, close and reopen the file. Check that outputs remain, the kernel starts fresh and the toolbar is usable at narrow canvas widths.
 5. Check that the footer stays visible on both screens. Open version notes, change code size, cancel a refresh with unsaved edits, copy logs and check that Feedback opens a new issue form. Leave the form unsubmitted.
+6. In a new canvas, browse into a subfolder, filter for a sample CSV and refresh. Select it, start Jupyter and run the preview. Confirm the notebook saves beside the CSV and reopens from **Files**.

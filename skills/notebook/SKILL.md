@@ -5,7 +5,7 @@ description: Open a Jupyter notebook in GitHub Copilot Desktop and write Python 
 
 # Notebook
 
-Open the installed `jupyter` canvas with `open_canvas`. Discover its provider from the canvas catalog if needed. Give it a short descriptive `input.title`. Reuse the active instance for follow-ups. The user chooses a file and selects **Start Jupyter**. Only the user starts the server. If the user only wants to open a blank notebook, stop after opening and explain that step.
+Open the installed `jupyter` canvas with `open_canvas`. Discover its provider from the canvas catalog if needed. Give it a short descriptive `input.title`. Reuse the active instance for follow-ups. The user can browse project folders in **Files**, choose a file and select **Start Jupyter**. Existing notebooks open in place. Selecting a script or data file creates a notebook beside it on launch. Only the user starts the server. If the user only wants to open a blank notebook, stop after opening and explain that step.
 
 Use `invoke_canvas_action` with that instance and `append_cells`. For example:
 

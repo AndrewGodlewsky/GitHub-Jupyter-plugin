@@ -70,7 +70,8 @@ test('launcher handles untrusted filenames as text and stays idle until Start', 
   const requests = [];
   window.fetch = async route => {
     requests.push(route);
-    return { json: async () => ({ name: 'Demo', directory: 'folder', files: ['<img src=x>.ipynb'], cells: [] }) };
+    return { json: async () => ({ name: 'Demo', directory: 'folder', root: 'folder', folder: '',
+      files: [{ kind: 'notebook', name: '<img src=x>.ipynb' }], cells: [] }) };
   };
   await window.eval(await readFile('panel/app.js', 'utf8'));
   assert.deepEqual(requests, ['state', 'drafts']);
@@ -79,4 +80,54 @@ test('launcher handles untrusted filenames as text and stays idle until Start', 
   window.document.querySelector('#files button').click();
   assert.equal(window.document.querySelector('#name').readOnly, true);
   assert.deepEqual(requests, ['state', 'drafts']);
+});
+
+test('launcher navigates, filters, refreshes and submits the selected file only on Start', async t => {
+  const { window } = new JSDOM(await readFile('panel/index.html', 'utf8'), { runScripts: 'outside-only' });
+  t.after(() => window.close());
+  const find = selector => window.document.querySelector(selector);
+  const commands = [];
+  const folder = 'Data #1';
+  const files = [{ kind: 'file', name: 'My sales.csv' }, { kind: 'link', name: 'link' }];
+  window.fetch = async (route, options) => {
+    if (route === 'command') {
+      commands.push(JSON.parse(options.body));
+      return { ok: false, json: async () => ({ error: 'Test failure' }) };
+    }
+    if (route === 'drafts') return { json: async () => ({ cells: [] }) };
+    const home = route === 'state';
+    if (!home) assert.equal(route, 'state?folder=Data%20%231');
+    return { json: async () => ({ name: 'Demo', directory: home ? '/root' : '/root/' + folder, root: 'root',
+      folder: home ? '' : folder, files: home ? [{ name: folder, kind: 'folder' }] : files }) };
+  };
+  await window.eval(await readFile('panel/app.js', 'utf8'));
+  assert.ok(find('#up').disabled);
+  await find('#files button').onclick();
+  assert.equal(find('#crumbs [aria-current]').textContent, folder);
+  assert.equal(find('#directory').textContent, '/root/' + folder);
+  assert.ok(find('[data-kind="link"]').disabled);
+  find('#search').value = 'SALES';
+  find('#search').oninput();
+  assert.equal(find('#files').children.length, 1);
+  find('#files button').click();
+  assert.equal(find('#name').value, 'My sales');
+  assert.equal(find('#name').readOnly, false);
+  find('#name').value = 'My analysis';
+  const refresh = detail => window.document.dispatchEvent(new window.CustomEvent('cj-files', { detail }));
+  refresh(files);
+  assert.equal(find('#files [aria-pressed="true"]').textContent, 'My sales.csv');
+  assert.equal(commands.length, 0);
+  find('#new button').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands, [{ type: 'start', mode: 'file', name: 'My analysis', folder, source: 'My sales.csv' }]);
+  assert.equal(find('#error').textContent, 'Test failure');
+  refresh([]);
+  assert.equal(find('#name').value, 'Demo');
+  assert.match(find('#error').textContent, /no longer available/);
+  await find('#up').onclick();
+  assert.equal(find('#search').value, '');
+  assert.equal(find('#files').dataset.folder, '');
+  await find('#files button').onclick();
+  await find('#crumbs button').onclick();
+  assert.ok(find('#up').disabled);
 });

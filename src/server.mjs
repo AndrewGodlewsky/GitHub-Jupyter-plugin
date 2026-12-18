@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createSupport, info } from './support.mjs';
-import { Drafts, notebooks, openDocument, suggestedName } from './notebook.mjs';
+import { Drafts, listFolder, openDocument, resolveFolder, suggestedName } from './notebook.mjs';
 import { startJupyter } from './kernel.mjs';
 
 const assets = new Map([
@@ -87,10 +87,11 @@ export async function startServer({ directory, name, send, launch = startJupyter
     if (path) return path;
     if (starting) return starting;
     starting = (async () => {
+      const working = await resolveFolder(directory, action.folder);
       if (!runtime) {
         record('starting');
         try {
-          runtime = await launch({ directory, base, signal: controller.signal, record, onExit() {
+          runtime = await launch({ directory: working, base, signal: controller.signal, record, onExit() {
             record('stopped');
             runtime = null;
             path = null;
@@ -99,8 +100,16 @@ export async function startServer({ directory, name, send, launch = startJupyter
         } catch (error) { record('failed'); throw error; }
       }
       controller.signal.throwIfAborted();
-      try { active = await openDocument(directory, action, drafts); }
-      catch (error) { record('fileError'); throw error; }
+      try {
+        if (await resolveFolder(directory, action.folder) !== working) throw new Error('Folder changed. Refresh and retry.');
+        active = await openDocument(working, action, drafts);
+      } catch (error) {
+        record('fileError');
+        // A retry may target another folder. Do not reuse a server rooted here.
+        await runtime?.close();
+        runtime = null;
+        throw error;
+      }
       record('document');
       path = base + 'notebooks/' + encodeURIComponent(active);
       return path;
@@ -154,7 +163,10 @@ export async function startServer({ directory, name, send, launch = startJupyter
       if (req.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
       if (route === 'support') return json({ ...info, settings: await support.settings(), logs: support.logs() });
       if (route === 'logs') return json({ logs: support.logs() });
-      if (route === 'state') return json({ name: suggestedName(name), directory, files: await notebooks(directory), path });
+      if (route === 'state' || route.startsWith('state?')) {
+        const folder = new URL(req.url, origin).searchParams.get('folder') ?? '';
+        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path });
+      }
       if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active });
       if (!assets.has(route)) return json({ error: 'Not found' }, 404);
       const [asset, mime] = assets.get(route);
@@ -162,7 +174,7 @@ export async function startServer({ directory, name, send, launch = startJupyter
       res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
       res.end(data);
     } catch (error) {
-      if (route === 'state') record('listError');
+      if (route === 'state' || route.startsWith('state?')) record('listError');
       json({ error: error.code ? 'Cannot access the notebook folder or file.' : error.message }, 400);
     }
   });

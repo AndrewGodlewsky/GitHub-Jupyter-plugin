@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 — 2026-12-17
+
+Browse and filter project files in the launcher's Files sidebar. Open an existing notebook in place or create a notebook beside a Python script or data file. Review the prepared cells before running them.
+
 ## 0.3.0 — 2026-12-17
 
 Use the footer in the launcher and notebook to refresh, read version notes, adjust code size and sharing preferences, copy diagnostic logs or open a GitHub issue.

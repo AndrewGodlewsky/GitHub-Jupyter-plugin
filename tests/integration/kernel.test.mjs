@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { startServer } from '../../src/server.mjs';
+import { Drafts, openDocument } from '../../src/notebook.mjs';
 
 async function json(url, method = 'GET', data) {
   const response = await fetch(url, {
@@ -55,7 +56,9 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     const sources = ['values = [4, 9, 8]', 'raise RuntimeError("skipped")', 'sum(values)'];
     drafts.append(sources.map(source => ({ kind: 'code', source })));
     const name = 'Sales data α.ipynb';
-    const { path } = await json(url + 'command', 'POST', { type: 'start', mode: 'new', name });
+    const folder = 'Data #1/reports';
+    await mkdir(join(directory, folder), { recursive: true });
+    const { path } = await json(url + 'command', 'POST', { type: 'start', mode: 'new', name, folder });
     const page = await fetch(new URL(path, url));
     const html = await page.text();
     const config = JSON.parse(html.match(/id="jupyter-config-data"[^>]*>(.*?)<\/script>/s)[1]);
@@ -98,8 +101,13 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     assert.equal(result.execution_count, 2);
     const chart = await execute(ws, 'import matplotlib.pyplot as plt\nplt.plot(values)\nplt.show()');
     assert.ok(chart.some(m => m.data?.['image/png']?.startsWith('iVBOR')));
-    const table = await execute(ws, 'import pandas as pd\npd.DataFrame({"x":values})');
-    assert.ok(table.some(m => m.data?.['text/html']?.includes('<table')));
+    const working = join(directory, folder);
+    const source = "Sam's sales.csv";
+    await writeFile(join(working, source), 'Sales\n12345\n');
+    const preview = await openDocument(working, { mode: 'file', name: 'Preview', source }, new Drafts());
+    const starter = JSON.parse(await readFile(join(working, preview), 'utf8')).cells[0];
+    const table = await execute(ws, starter.source);
+    assert.ok(table.some(m => m.data?.['text/html']?.includes('<table') && m.data['text/html'].includes('12345')));
     const widget = await execute(ws, 'import ipywidgets as w\nw.IntSlider()');
     assert.ok(widget.some(m => m.data?.['application/vnd.jupyter.widget-view+json']));
     const failure = await execute(ws, '1/0');
@@ -114,7 +122,7 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     notebook.cells[2].execution_count = 2;
     notebook.metadata.example = 'preserved';
     await json(contents, 'PUT', { type: 'notebook', format: 'json', content: notebook });
-    const saved = JSON.parse(await readFile(join(directory, name), 'utf8'));
+    const saved = JSON.parse(await readFile(join(directory, folder, name), 'utf8'));
     assert.equal(saved.metadata.example, 'preserved');
     assert.equal(saved.cells[1].execution_count, null);
     assert.equal([saved.cells[2].outputs[0].data['text/plain']].flat().join(''), '21');
@@ -129,7 +137,7 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     await server.close();
     const reopened = await startServer({ directory });
     try {
-      await json(reopened.url + 'command', 'POST', { type: 'start', mode: 'open', name });
+      await json(reopened.url + 'command', 'POST', { type: 'start', mode: 'open', name, folder });
       const next = reopened.url + 'jupyter/api/';
       const restored = (await json(next + 'contents/' + encodeURIComponent(name))).content;
       assert.equal(restored.cells[2].outputs[0].data['text/plain'], '21');

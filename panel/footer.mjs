@@ -175,14 +175,16 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
         dialog.append(el('p', 'The notebook has unsaved changes. Save them to disk before reloading.'), actions);
         return;
       }
-      const state = await api('state');
+      const folder = doc.getElementById('files')?.dataset.folder;
+      const state = await api(folder ? 'state?folder=' + encodeURIComponent(folder) : 'state');
       if (notebook) {
         if (panel.context.model.dirty || busy()) return tell('Notebook changed. Refresh again when ready.');
         if (!state.path || panel.isDisposed) return tell('The server stopped. Keep this page open and save a copy.');
         navigate(state.path);
       } else {
+        if (doc.getElementById('files')?.dataset.folder !== folder) return;
         doc.dispatchEvent(new win.CustomEvent('cj-files', { detail: state.files }));
-        tell('Notebook list refreshed');
+        tell('Files refreshed');
       }
       record('refresh');
     } catch {
