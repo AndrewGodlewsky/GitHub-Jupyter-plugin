@@ -35,10 +35,16 @@ export function applyProposal(model, focus) {
 export async function runSteps(book, commands, ids, cancelled = () => false, tracker) {
   const steps = book.model.sharedModel.cells.filter(c => ids.has(c.id) && c.cell_type === 'code')
     .map(cell => ({ cell, source: cell.getSource() }));
+  const order = book.model.sharedModel.cells.filter(c => c.cell_type === 'code');
   let completed = 0;
   try {
     for (const { cell, source } of steps) {
       if (cancelled()) break;
+      if (tracker && completed) {
+        for (const skipped of order.slice(order.indexOf(steps[completed - 1].cell) + 1, order.indexOf(cell))) {
+          tracker.skipped(skipped);
+        }
+      }
       const index = book.model.sharedModel.cells.indexOf(cell);
       if (index < 0 || cell.getSource() !== source) throw new Error('A selected step changed. Review it before running again.');
       book.deselectAll();
@@ -290,7 +296,8 @@ export function mountWorkspace(panel, app, api, share) {
     focusBar.replaceChildren();
     if (focus) {
       const index = model.cells.findIndex(c => c.id === focus.cellId);
-      const label = next.selection ? next.selection.length + ' cells' : index < 0 ? 'Cell removed' : 'Cell ' + (index + 1);
+      const label = next.selection ? next.selection.length + ' cells' : next.cellId === 'value' ? 'Variable' :
+        index < 0 ? 'Cell removed' : 'Cell ' + (index + 1);
       focusBar.append(el('span', label + ' · ' + (focus.proposal ? 'Suggestion ready' : 'In main chat')));
       if (focus.proposal) focusBar.append(button('Review', () => preview(focus), 'cj-primary'));
       else focusBar.append(button('End chat focus', guard(() => review(focus, 'end'))));

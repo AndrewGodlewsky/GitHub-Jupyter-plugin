@@ -65,7 +65,7 @@ export function showShare(cell, split, api, options = {}) {
   const option = document.createElement('label');
   const steps = document.createElement('input');
   steps.type = 'checkbox';
-  steps.checked = split;
+  steps.checked = split && (!options.purpose || options.purpose === 'edit');
   steps.disabled = cell.cell_type === 'raw';
   option.append(steps, ' Split into small runnable Python steps');
   option.hidden = Boolean(options.purpose && options.purpose !== 'edit');

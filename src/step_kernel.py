@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import symtable
 import sys
+import types
 
 from ipykernel.kernelapp import IPKernelApp
 
@@ -36,7 +37,7 @@ def show(value, depth=0):
             result["table"] = str(value.flat[:12])[:1000]
     else:
         result["value"] = "<" + result["type"] + ">"
-        if depth == 0 and type(kind) is type and "__dict__" in vars(kind):
+        if depth == 0 and type(kind) is type and type(vars(kind).get("__dict__")) is types.GetSetDescriptorType:
             fields = object.__getattribute__(value, "__dict__")
             if type(fields) is dict:
                 result["children"] = [{"name": str(k)[:60], **show(v, 1)}

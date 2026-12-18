@@ -12,13 +12,24 @@ export function sourceLink(path, original, language, cells) {
   const eol = original.match(/\r\n|\r|\n/)?.[0] ?? '\n';
   const normalize = text => text.replace(/\r\n?/g, '\n');
   if (normalize(original).replace(/\n/g, eol) !== original) return;
-  let offset = 0;
-  const groups = cells.map(cell => {
+  const offset = original.startsWith('\uFEFF') ? 1 : 0;
+  let anchors = [offset];
+  if (!language && cells[0].cell_type !== 'raw') {
+    // Markers may contain a copy of a cell's first line. Only match code between markers.
+    anchors = [];
+    let cursor = offset;
+    for (const m of original.slice(offset).matchAll(/^#[ \t]*%%[^\r\n]*(?:\r\n?|\n|$)/gm)) {
+      const index = offset + m.index;
+      if (original.slice(cursor, index).trim()) anchors.push(cursor);
+      cursor = index + m[0].length;
+    }
+    if (original.slice(cursor).trim() || !anchors.length) anchors.push(cursor);
+  }
+  const groups = cells.map((cell, i) => {
     const source = cell.source.slice(cell.cell_type === 'raw' ? 0 : language.length).replace(/\n/g, eol);
-    const start = original.indexOf(source, offset);
-    if (start < 0) throw new Error('Could not map the source to its original file.');
-    offset = start + source.length;
-    return { ids: [cell.id], start, end: offset };
+    const start = anchors[i];
+    if (start === undefined || !original.startsWith(source, start)) throw new Error('Could not map the source to its original file.');
+    return { ids: [cell.id], start, end: start + source.length };
   });
   let pending;
   async function verify() {

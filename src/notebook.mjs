@@ -132,7 +132,7 @@ export class Drafts {
     const { cellId, source, kind, split, instruction = '', output = '' } = action;
     if (typeof cellId !== 'string' || !cellId || cellId.length > 128 ||
         !['code', 'markdown', 'raw'].includes(kind) || typeof source !== 'string' || source.length > 50000 ||
-        typeof instruction !== 'string' || instruction.length > 2000 || typeof output !== 'string') {
+        typeof instruction !== 'string' || instruction.length > (split ? 2200 : 2000) || typeof output !== 'string') {
       throw new Error('Choose a cell up to 50,000 characters and a message up to 2,000 characters.');
     }
     if (this.focus?.proposal) throw new Error('Review or dismiss the current suggestion first.');

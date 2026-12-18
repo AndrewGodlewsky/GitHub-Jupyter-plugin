@@ -22,6 +22,14 @@ The proxy includes `panel/bridge.mjs` in the Notebook HTML shell. Notebook's `--
 
 The Files iframe reuses the launcher in compact mode. Switching files requires confirmation and a clean saved document. The host stops the current worker before launching another in the selected directory. Switching between card and classic views keeps the same document and kernel.
 
+## Developer tools
+
+`src/step_kernel.py` starts IPKernelApp with inspector comms and cell magics. A project interpreter is used only on explicit launch with an eligible project-root virtual environment. The notebook server remains in the locked environment. SQL shares an in-memory connection. Node and PowerShell run in separate processes with the reviewed body on stdin. The inspector uses a Jupyter comm for bounded snapshots and static symbol analysis. Watches accept a restricted AST of data lookups. Code execution still uses the native Run command.
+
+`panel/inspect.mjs` follows the shared cell model and kernel message IDs. It keeps the last 150 timeline entries, 80 source revisions and 32 bounded output snapshots in page memory. Changes invalidate later results conservatively. `panel/tools.mjs` handles the preview dialogs. Bulk AI changes validate every selected ID, source, type and relative order before editing the model. Test generation inserts below the target.
+
+`src/source.mjs` links only a launcher-selected script to its initial cells. Marker boundaries, line endings and source text come from that file. A reviewed split can associate several resulting code cells with one region. The server rejects missing or reordered mappings, mismatched languages and external edits, and requires a one-use preview token. It stages the replacement beside the file and rechecks the original before rename. No notebook metadata supplies a write path. Concurrent external writers are not locked.
+
 ## Trust boundaries
 
 The launcher loads `panel/footer.mjs` directly and the Notebook bridge imports it. The host reads release notes from `CHANGELOG.md` and version and repository from `plugin.json`. The preferences file lives in `plugin-data/copilot-jupyter/settings.json` under the Copilot home. Only validated code size and sharing choices are saved. Each server keeps a separate 150-entry in-memory log. `src/support.mjs` only records fixed event descriptions, UTC timestamps and numeric HTTP error statuses. The copyable header identifies the plugin version, OS, architecture and Node version. Feedback sends no diagnostic payload.

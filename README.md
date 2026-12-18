@@ -61,7 +61,7 @@ The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot
 
 1. Open `/notebook` in a local Copilot session. Pick a script or text file in **Files** and select **Split with AI…**. This starts Jupyter and saves a new notebook beside the original. The first cell holds a non-executable copy of the source.
 2. Review the text for secrets. **Cancel** keeps the copy local. You can edit it and choose **Talk to AI** again. The copy is already on disk, so check the notebook before committing or sharing it.
-3. Optionally ask for something specific, such as “Show the table after each transformation.” Choose **Send to chat**. Copilot proposes small Python and Markdown cells. Other languages need a Python translation or walkthrough.
+3. Choose **Logical steps**, **By function**, **Explain**, **Debug** or **Deep dive**. Optionally ask for something specific, such as “Show the table after each transformation.” Choose **Send to chat**. Copilot proposes small Python and Markdown cells. To run a supported script in its original language, use **Start Jupyter** instead.
 4. Choose **Review** to inspect the steps, then **Apply changes** or **Dismiss**. Run prerequisites first. Play a single cell to see its result, or check several and choose **Run selected**. Nothing runs on approval.
 
 AI splitting accepts nonempty UTF-8 text up to 50,000 characters. For a larger Python file use the regular **Start Jupyter** option where possible, then split individual cells. Use the regular data preview for binary or large data files. AI features require a connected Copilot session.
@@ -84,11 +84,49 @@ Choose a file, check the **Working folder**, then select **Start Jupyter**. Brow
 | --- | --- |
 | Existing `.ipynb` | The original notebook. Saving updates it in place. |
 | Python `.py` | A new notebook containing editable code cells split at `# %%` lines. Use a UTF-8 script up to 2 MB. |
+| `.js`, `.ts`, `.ps1`, `.sql` | A new notebook with one editable cell and a visible language marker. Use a UTF-8 script up to 2 MB. |
 | CSV or TSV | A new notebook with a pandas cell that reads up to 100 rows and displays the first five when run. |
 | Text, Markdown, JSON, JSONL, XML, YAML or logs | A new notebook with a cell to preview the first 2,000 characters. |
 | Other files | A new notebook with a Python `Path` and a cell to show the file name and size. |
 
 New notebooks are saved beside the selected file. You can change the suggested name. If it already exists, the plugin adds a number. Your original script or data file stays unchanged. Choose **New notebook** to clear the selection. Links and special files are listed but disabled. Use **Import a copy** for a hidden notebook or a notebook outside your project (up to 50 MB).
+
+## Developer tools
+
+Choose **Try a plotting example** in the launcher. Open **Inspect**, run the first code cell and pin `len(hours)`. Add a value to the list and run the first cell again. The inspector shows the previous value. Run the chart twice, then open **⋯ → Compare outputs** on the chart.
+
+| Control | How to use it |
+| --- | --- |
+| **Inspect → Variables** | Expand a value for a bounded preview. Pin up to 20 names, built-in container lookups like `items[0]` or `row['total']`, or `len(items)`. Arbitrary expressions and method calls are disabled. **Ask about value** opens a sharing preview. |
+| **Inspect → Timeline** | See run order, duration, errors and skipped steps. **Saved** means the output came from disk. **Stale** means you edited or reran an earlier step, edited this step or reset the kernel. This conservative warning can include unrelated later cells. |
+| **⋯ → Run with dependencies** | Review likely prerequisites in notebook order before running. The Python analyzer looks at earlier definitions, references, imports and common mutations. Dynamic code, magics, side effects and external state can confound it. Rerunning setup can repeat writes. |
+| **⋯ → Copy standalone code** | Preview and copy the step and estimated prerequisites. External packages and data files are still required. |
+| **⋯ → Cell history** | Preview an earlier source and restore it without running it. The current output is cleared. |
+| **⋯ → Compare outputs** | Compare the last two available text or PNG snapshots for this cell. Large images and interactive widgets are excluded. |
+| **Error help ⋯** | Preview an error before asking Copilot to explain, fix or suggest alternatives. Enable output sharing in Settings to include the traceback. |
+| **⋯ → Generate tests** | Review a test proposal and insert it below the original cell. Run it yourself when ready. |
+| **Talk about selection** | Check 2–30 code or text cells, up to 100,000 source characters total. Discuss, combine or reorganize them. Review exactly what will be shared. Approved replacements go at the first selected position. Unchecked cells stay in the notebook. |
+
+History, snapshots, watches and the timeline are local to the open page. Refreshing clears them. The notebook itself still saves through Jupyter.
+
+### Apply notebook changes to a script
+
+Open a supported script from **Files**. Edit its code, choose **⋯ → Apply to source…**, inspect the line diff and choose **Apply to source file**. For a split Python step, the preview covers its mapped code cells together. The plugin preserves surrounding code and refuses an update if the file changed on disk. Use version control for permanent history.
+
+Only a script selected in the current canvas gets a link. Reopening an existing notebook, importing it, mixing line endings or combining separate source regions can leave cells unlinked. A Python translation cannot be written over a script in another language.
+
+### Choose a runtime
+
+Use **⋯ → Cell language → Set language**. Review the new first line before running. These markers require the plugin's kernel when reopening a notebook elsewhere.
+
+| Language | Runtime and state |
+| --- | --- |
+| Python | The locked environment by default. To use the project root's `.venv`, install a compatible ipykernel 7.4+ and dependencies there, then explicitly select **Use trusted project .venv** before starting. Only select an environment you trust. |
+| JavaScript / TypeScript | `%%jsnode` / `%%typescript` use Node 24+ on PATH. TypeScript uses Node's built-in type stripping. |
+| PowerShell | `%%powershell` uses `pwsh` or `powershell` on PATH without loading a profile. |
+| SQL | `%%sql` uses an in-memory SQLite database shared until kernel restart. Each query displays up to 100 rows. |
+
+Node and PowerShell cells launch a fresh local process per run with a 60-second timeout. Use explicit output such as `console.log`. They do not share variables across cells. All runtimes have your local permissions.
 
 ## Working in a notebook
 
@@ -152,3 +190,4 @@ Tests use a simulated Copilot session, a simulated DOM, Jupyter's shared documen
 5. Check that the footer stays visible on both screens. Open version notes, change code size, cancel a refresh with unsaved edits, copy logs and check that Feedback opens a new issue form. Leave the form unsubmitted.
 6. In a new canvas, browse into a subfolder, filter for a sample CSV and refresh. Select it, start Jupyter and run the preview. Confirm the notebook saves beside the CSV and reopens from **Files**.
 7. Select a small synthetic script and **Split with AI**. Review, send and apply. Check two nonadjacent code cells and run them. Confirm the skipped step stays idle and the original file is unchanged.
+8. Open **Inspect**, pin a watch and check the timeline. Try the dependency preview, compare two chart runs, review test generation and restore an edit. Test source sync only on a disposable script. Modify it externally and confirm the write is blocked.
