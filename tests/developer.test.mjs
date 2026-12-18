@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, realpath, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { YNotebook } from '@jupyter/ydoc';
@@ -15,7 +15,8 @@ import { chatPrompt } from '../src/canvas.mjs';
 async function folder(t) {
   const dir = await mkdtemp(join(tmpdir(), 'cj-dev-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  return dir;
+  // Match resolveFolder in the launcher. macOS aliases /var to /private/var.
+  return realpath(dir);
 }
 const code = source => ({ kind: 'code', source });
 function fixture(t) {
