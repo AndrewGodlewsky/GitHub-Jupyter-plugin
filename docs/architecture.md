@@ -20,6 +20,8 @@ The proxy includes `panel/bridge.mjs` in the Notebook HTML shell. Notebook's `--
 
 ## Trust boundaries
 
+The launcher loads `panel/footer.mjs` directly and the Notebook bridge imports it. The host reads release notes from `CHANGELOG.md` and version and repository from `plugin.json`. The preferences file lives in `plugin-data/copilot-jupyter/settings.json` under the Copilot home. Only validated code size and sharing choices are saved. Each server keeps a separate 150-entry in-memory log. `src/support.mjs` only records fixed event descriptions, UTC timestamps and numeric HTTP error statuses. The copyable header identifies the plugin version, OS, architecture and Node version. Feedback sends no diagnostic payload.
+
 The canvas URL contains a random bearer capability. Keep it private. The proxy verifies the host and path, rejects foreign origins and requires same-origin WebSocket upgrades. Launcher mutations require a custom header and JSON. The upstream [Jupyter token](https://jupyter-server.readthedocs.io/en/latest/operators/security.html) is supplied over stdin and injected in upstream authorization headers. The page configuration omits it. Jupyter cookies are not required. Only the Notebook shell has its frame policy adjusted for embedding and receives the bridge. Do not replace Jupyter's output sanitizers with direct HTML rendering.
 
 Jupyter grants local file access and arbitrary code execution to the person controlling the canvas. It is not a sandbox. Use trusted projects and notebooks. No global Jupyter installation or external CDN is required. The server uses a temporary trust profile, so previously saved active output can require review on reopen.

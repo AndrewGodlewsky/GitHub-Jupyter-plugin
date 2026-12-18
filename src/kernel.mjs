@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('./kernel.py', import.meta.url));
 const local = join(homedir(), '.local', 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv');
 
-export async function startJupyter({ directory, base, signal, onExit }) {
+export async function startJupyter({ directory, base, signal, onExit, record }) {
   signal.throwIfAborted();
   const home = await mkdtemp(join(tmpdir(), 'copilot-jupyter-'));
   const token = randomBytes(32).toString('hex');
@@ -39,9 +39,15 @@ export async function startJupyter({ directory, base, signal, onExit }) {
   }));
   const close = async () => { stop(); await closed; };
   const ready = Promise.withResolvers();
-  const timeout = setTimeout(() => ready.reject(new Error('Jupyter startup timed out. Check uv and your network, then retry.')), 180000);
+  const timeout = setTimeout(() => {
+    record('timeout');
+    ready.reject(new Error('Jupyter startup timed out. Check uv and your network, then retry.'));
+  }, 180000);
   child.stderr.resume(); // Jupyter diagnostics can contain credentials and document paths.
-  child.once('error', () => ready.reject(new Error('Install uv and restart Copilot Desktop.')));
+  child.once('error', () => {
+    record('missing');
+    ready.reject(new Error('Install uv and restart Copilot Desktop.'));
+  });
   child.stdin.on('error', () => ready.reject(new Error('Jupyter stopped during startup.')));
   child.once('close', () => ready.reject(new Error('Could not start Notebook 7. Check uv, network access and the working folder.')));
   createInterface({ input: child.stdout }).on('line', line => {

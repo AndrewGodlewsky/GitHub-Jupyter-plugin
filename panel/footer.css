@@ -1,0 +1,81 @@
+/* Scope support controls separately from both the launcher and Jupyter. */
+:root { --cj-height: 40px }
+body:not([data-notebook]) { padding-bottom: var(--cj-height) }
+body[data-notebook="notebooks"] > #main {
+  bottom: var(--cj-height) !important;
+  height: calc(100% - var(--cj-height)) !important;
+}
+body.cj-hide-ask #cj-ask { display: none !important }
+body[data-cj-size="14"] .jp-Notebook { --jp-code-font-size: 14px }
+body[data-cj-size="16"] .jp-Notebook { --jp-code-font-size: 16px }
+body[data-cj-size="18"] .jp-Notebook { --jp-code-font-size: 18px }
+#cj-footer, #cj-dialog, #cj-toast {
+  color-scheme: light dark;
+  --cj-link: light-dark(#075eb5, #58a6ff);
+  --cj-paper: var(--jp-layout-color0, light-dark(#fff, #101010));
+  --cj-ink: var(--jp-ui-font-color1, light-dark(#20242b, #eff1f5));
+  --cj-line: var(--jp-border-color2, light-dark(#d6dae0, #3d444f));
+  --cj-muted: var(--jp-ui-font-color2, light-dark(#596473, #aeb8c6));
+  box-sizing: border-box; font: 13px/1.5 system-ui, sans-serif;
+  background: var(--cj-paper); color: var(--cj-ink);
+}
+body[data-jp-theme-light="true"] :is(#cj-footer,#cj-dialog,#cj-toast) { color-scheme: light }
+body[data-jp-theme-light="false"] :is(#cj-footer,#cj-dialog,#cj-toast) { color-scheme: dark }
+#cj-footer {
+  position: fixed; inset: auto 0 0; z-index: 100;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  border-top: 1px solid var(--cj-line); padding: 5px 8px; gap: 0 4px;
+}
+#cj-footer :is(a,button) {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  background: none; border: none; padding: 5px 3px; margin: 0; border-radius: 4px;
+  color: var(--cj-link); font: 400 12px/18px system-ui, sans-serif; text-decoration: none; cursor: pointer;
+}
+#cj-footer :is(a,button) + :is(a,button)::before {
+  content: '·'; color: var(--cj-muted); margin-right: 3px;
+}
+#cj-footer :is(a,button):hover { text-decoration: underline; text-underline-offset: 3px }
+#cj-footer svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round }
+#cj-footer button:disabled { opacity: .65; cursor: wait }
+@media (prefers-reduced-motion: no-preference) {
+  #cj-footer button:disabled svg { animation: cj-spin .9s linear infinite }
+}
+@keyframes cj-spin { to { transform: rotate(360deg) } }
+:is(#cj-footer,#cj-dialog) :focus-visible { outline: 2px solid var(--cj-link); outline-offset: 1px }
+#cj-dialog {
+  width: min(490px, 94vw); max-height: 85vh; overflow: auto; margin: auto;
+  border: 1px solid var(--cj-line); border-radius: 13px; padding: 18px 20px;
+  box-shadow: 0 12px 48px #0003;
+}
+#cj-dialog::backdrop { background: #0d11177a }
+#cj-dialog .cj-head, #cj-dialog .cj-actions, #cj-dialog label {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+#cj-dialog h2 { font: 650 18px/1.4 system-ui, sans-serif; margin: 0 }
+#cj-dialog p { font: inherit; color: var(--cj-muted); margin: 10px 0 }
+#cj-dialog section, #cj-dialog label { border-top: 1px solid var(--cj-line); margin: 12px 0; padding-top: 12px; font: inherit }
+#cj-dialog h3 { display: inline; margin: 0 10px 0 0; font: 650 14px/1.4 system-ui, sans-serif }
+#cj-dialog time { color: var(--cj-muted); font-size: 12px }
+#cj-dialog .cj-actions { margin-top: 18px; justify-content: flex-end; flex-wrap: wrap; gap: 8px }
+#cj-dialog button, #cj-dialog select, #cj-dialog textarea {
+  border: 1px solid var(--cj-line); border-radius: 6px; padding: 6px 11px;
+  background: var(--cj-paper); color: var(--cj-ink); font: inherit;
+}
+#cj-dialog button, #cj-dialog select { cursor: pointer }
+#cj-dialog button:hover { border-color: var(--cj-link) }
+#cj-dialog button:disabled { opacity: .6; cursor: wait }
+#cj-dialog .cj-primary { background: #0969da; color: #fff; border-color: transparent }
+#cj-dialog .cj-primary:hover { background: #075bbd }
+#cj-dialog .cj-close { padding: 0 6px; border: none; font-size: 22px; color: var(--cj-muted) }
+#cj-dialog input { flex: none; width: 17px; height: 17px; accent-color: var(--cj-link) }
+#cj-dialog textarea { box-sizing: border-box; width: 100%; height: min(36vh,300px); resize: vertical; font: 12px/1.6 Consolas, monospace }
+#cj-toast:not(:empty) {
+  position: fixed; z-index: 110; bottom: calc(var(--cj-height) + 8px); left: 50%;
+  transform: translateX(-50%); width: max-content; max-width: 90vw;
+  border: 1px solid var(--cj-line); border-radius: 8px; padding: 8px 12px; box-shadow: 0 3px 16px #0002;
+}
+@media (max-width: 490px) {
+  #cj-footer { column-gap: 1px }
+  #cj-footer :is(a,button) { gap: 3px; padding-inline: 2px }
+  #cj-dialog { padding: 13px }
+}

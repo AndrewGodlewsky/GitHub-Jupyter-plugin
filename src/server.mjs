@@ -1,6 +1,9 @@
 import { createServer, request } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createSupport, info } from './support.mjs';
 import { Drafts, notebooks, openDocument, suggestedName } from './notebook.mjs';
 import { startJupyter } from './kernel.mjs';
 
@@ -8,6 +11,8 @@ const assets = new Map([
   ['', ['panel/index.html', 'text/html']],
   ['app.js', ['panel/app.js', 'text/javascript']],
   ['bridge.mjs', ['panel/bridge.mjs', 'text/javascript']],
+  ['footer.mjs', ['panel/footer.mjs', 'text/javascript']],
+  ['footer.css', ['panel/footer.css', 'text/css']],
   ['style.css', ['panel/style.css', 'text/css']],
   ['notebook.svg', ['assets/notebook.svg', 'image/svg+xml']],
 ]);
@@ -34,11 +39,12 @@ function upstream(req, runtime) {
   return request({ hostname: '127.0.0.1', port: runtime.port, method: req.method, path: req.url, headers });
 }
 
-function forward(req, res, runtime, prefix) {
+function forward(req, res, runtime, prefix, record) {
   const proxy = upstream(req, runtime);
-  proxy.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  proxy.on('error', () => { record('proxyError', 502); if (!res.headersSent) res.writeHead(502); res.end(); });
   res.on('close', () => proxy.destroy());
   proxy.on('response', response => {
+    if (response.statusCode >= 500 || [401, 403].includes(response.statusCode)) record('proxyError', response.statusCode);
     const headers = { ...response.headers, 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
     delete headers['set-cookie'];
     const page = req.url.startsWith(prefix + 'jupyter/notebooks/') &&
@@ -60,13 +66,17 @@ function forward(req, res, runtime, prefix) {
     response.on('data', chunk => { html += chunk; });
     response.on('end', () => {
       res.writeHead(200, headers);
-      res.end(html.replace('</head>', '<script type="module" src="' + prefix + 'bridge.mjs"></script></head>'));
+      res.end(html.replace('</head>', '<link rel="stylesheet" href="' + prefix + 'footer.css">' +
+        '<script type="module" src="' + prefix + 'bridge.mjs"></script></head>'));
     });
   });
   req.pipe(proxy);
 }
 
-export async function startServer({ directory, name, send, launch = startJupyter }) {
+export async function startServer({ directory, name, send, launch = startJupyter, settingsDirectory }) {
+  const support = createSupport(settingsDirectory ??
+    join(process.env.COPILOT_HOME || join(homedir(), '.copilot'), 'plugin-data', 'copilot-jupyter'));
+  const { record } = support;
   const prefix = '/' + randomBytes(32).toString('hex') + '/';
   const base = prefix + 'jupyter/';
   const controller = new AbortController();
@@ -77,12 +87,21 @@ export async function startServer({ directory, name, send, launch = startJupyter
     if (path) return path;
     if (starting) return starting;
     starting = (async () => {
-      runtime ??= await launch({ directory, base, signal: controller.signal, onExit() {
-        runtime = null;
-        path = null;
-      } });
+      if (!runtime) {
+        record('starting');
+        try {
+          runtime = await launch({ directory, base, signal: controller.signal, record, onExit() {
+            record('stopped');
+            runtime = null;
+            path = null;
+          } });
+          record('ready');
+        } catch (error) { record('failed'); throw error; }
+      }
       controller.signal.throwIfAborted();
-      active = await openDocument(directory, action, drafts);
+      try { active = await openDocument(directory, action, drafts); }
+      catch (error) { record('fileError'); throw error; }
+      record('document');
       path = base + 'notebooks/' + encodeURIComponent(active);
       return path;
     })();
@@ -104,26 +123,37 @@ export async function startServer({ directory, name, send, launch = startJupyter
     }
     const landing = req.headers.host === host && req.url === prefix && req.method === 'GET';
     if (!landing && !allowed(req)) return json({ error: 'Not found' }, 404);
-    if (runtime && req.url.startsWith(base)) return forward(req, res, runtime, prefix);
+    if (runtime && req.url.startsWith(base)) return forward(req, res, runtime, prefix, record);
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'");
     const route = req.url.slice(prefix.length);
     try {
       if (req.method === 'POST' && route === 'command') {
         const action = await readCommand(req);
+        if (action.type === 'settings') return json(await support.save(action.settings));
+        if (action.type === 'clearLogs') { support.clear(); return json({ logs: support.logs() }); }
+        if (action.type === 'event') {
+          if (typeof action.event === 'string') record(action.event);
+          return json({ ok: true });
+        }
         if (action.type === 'start') return json({ path: await start(action) });
         if (!path) throw new Error('Start Jupyter first.');
-        if (action.type === 'ack' && Array.isArray(action.ids)) drafts.acknowledge(action.ids);
-        else if (action.type === 'rename' && typeof action.path === 'string' &&
+        if (action.type === 'ack' && Array.isArray(action.ids)) {
+          drafts.acknowledge(action.ids);
+          record('drafts');
+        } else if (action.type === 'rename' && typeof action.path === 'string' &&
             action.path.endsWith('.ipynb') && action.path.split('/').every(part => part && !part.startsWith('.'))) {
           active = action.path;
           path = base + 'notebooks/' + active.split('/').map(encodeURIComponent).join('/');
         } else if (action.type === 'ask' && send && typeof action.source === 'string' && typeof action.output === 'string') {
           if (action.source.length > 50000) throw new Error('Select a cell under 50,000 characters.');
-          await send(JSON.stringify({ source: action.source, output: action.output.slice(-4000) }));
+          try { await send(JSON.stringify({ source: action.source, output: action.output.slice(-4000) })); }
+          catch { record('shareError'); throw new Error('Could not send to Copilot.'); }
         } else throw new Error('Unknown action.');
         return json({ ok: true });
       }
       if (req.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+      if (route === 'support') return json({ ...info, settings: await support.settings(), logs: support.logs() });
+      if (route === 'logs') return json({ logs: support.logs() });
       if (route === 'state') return json({ name: suggestedName(name), directory, files: await notebooks(directory), path });
       if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active });
       if (!assets.has(route)) return json({ error: 'Not found' }, 404);
@@ -132,6 +162,7 @@ export async function startServer({ directory, name, send, launch = startJupyter
       res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' });
       res.end(data);
     } catch (error) {
+      if (route === 'state') record('listError');
       json({ error: error.code ? 'Cannot access the notebook folder or file.' : error.message }, 400);
     }
   });
@@ -142,9 +173,10 @@ export async function startServer({ directory, name, send, launch = startJupyter
     socket.on('error', () => socket.destroy());
     socket.on('close', () => { sockets.delete(socket); proxy.destroy(); });
     sockets.add(socket);
-    proxy.on('error', () => socket.destroy());
-    proxy.on('response', response => { response.resume(); socket.destroy(); });
+    proxy.on('error', () => { record('socketError'); socket.destroy(); });
+    proxy.on('response', response => { record('socketError', response.statusCode); response.resume(); socket.destroy(); });
     proxy.on('upgrade', (response, peer, rest) => {
+      record('socket');
       peer.on('error', () => socket.destroy());
       peer.on('close', () => socket.destroy());
       socket.on('close', () => peer.destroy());

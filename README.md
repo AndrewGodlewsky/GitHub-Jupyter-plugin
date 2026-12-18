@@ -4,7 +4,7 @@
 
 Use the official [Jupyter Notebook 7](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html) editor beside your Copilot chat. Ask Copilot for small, editable cells, then decide which ones to run. Jupyter handles editing, completion, rich output, keyboard shortcuts, autosave and checkpoints.
 
-**Upgrading from 0.1.x?** Download any in-memory notebooks before closing the old canvas. Update the marketplace plugin to **0.2.0**, start a new session and use **Import a copy** for those files.
+**Upgrading from 0.1.x?** Download any in-memory notebooks before closing the old canvas. Update the marketplace plugin, start a new session and use **Import a copy** for those files.
 
 ## Install in GitHub Copilot Desktop
 
@@ -71,6 +71,15 @@ The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot
 
 Copilot drafts queue until you start Jupyter. Later drafts appear at the end of the active notebook without replacing unsaved edits. To work in another file, open another canvas instance. The launcher lists notebooks directly inside the working folder. For a file elsewhere, import a copy (up to 50 MB) or start a session in its folder. Opening an existing file edits it in place. An imported copy uses the new working folder for relative paths.
 
+### Footer controls
+
+The launcher and notebook share a footer. **Copilot Jupyter** opens the repository. Select the version to read release notes.
+
+- **Refresh** updates the launcher file list or reloads the active notebook. If you have unsaved edits, choose **Save and refresh** or **Cancel**. Wait for running cells to finish first.
+- **Settings** changes notebook code size, the visibility of **Ask Copilot**, and whether the sharing preview includes text output. Preferences persist locally for future canvases.
+- **Show logs** displays the last 150 plugin events for this canvas. Reproduce the problem, refresh the logs and choose **Copy logs**. If clipboard access is blocked, use Ctrl+C or Cmd+C on the selected text. **Clear** removes previous entries. Closing the canvas discards them.
+- **Feedback** opens a blank [GitHub issue](https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin/issues/new). Describe what happened and paste any logs you want to include. You decide what to submit.
+
 ### Execution and privacy
 
 **Only open trusted files and review code before running it.** Python runs with your OS permissions, including file and network access. Jupyter serves the working folder shown before launch. For a local project, Copilot supplies that folder when available. Otherwise the plugin uses `~/.copilot/plugin-data/copilot-jupyter/scratch` or the equivalent under `COPILOT_HOME`. Notebooks can contain sensitive output. Check them before sharing or committing.
@@ -104,3 +113,4 @@ Tests use a simulated Copilot session, a simulated DOM, Jupyter's shared documen
 2. Check completion and Shift+Enter. Display a DataFrame, chart and `ipywidgets.IntSlider()`. Confirm skipped cells stay unexecuted.
 3. Choose **Ask Copilot** on non-sensitive sample code. Test both cancel and send. Confirm the response arrives in the same chat.
 4. Save, close and reopen the file. Check that outputs remain, the kernel starts fresh and the toolbar is usable at narrow canvas widths.
+5. Check that the footer stays visible on both screens. Open version notes, change code size, cancel a refresh with unsaved edits, copy logs and check that Feedback opens a new issue form. Leave the form unsubmitted.

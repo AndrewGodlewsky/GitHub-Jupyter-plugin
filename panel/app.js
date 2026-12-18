@@ -1,7 +1,7 @@
 const get = id => document.getElementById(id);
 let busy = false;
 function enable(enabled) {
-  for (const element of document.querySelectorAll('button,input')) element.disabled = !enabled;
+  for (const element of document.querySelectorAll('main button,main input')) element.disabled = !enabled;
 }
 
 async function start(mode, name, file) {
@@ -20,6 +20,7 @@ async function start(mode, name, file) {
     if (!response.ok) throw new Error(data.error);
     location.replace(data.path);
   } catch (error) {
+    if (mode === 'copy') document.dispatchEvent(new CustomEvent('cj-import-error'));
     get('error').textContent = error instanceof SyntaxError ? 'Choose a valid .ipynb file.' : error.message;
     get('progress').hidden = true;
     busy = false;
@@ -63,17 +64,24 @@ async function init() {
     event.target.value = '';
     if (file) choose('copy', file.name, file);
   };
-  for (const name of state.files) {
-    const button = document.createElement('button');
-    button.textContent = name;
-    button.onclick = () => choose('open', name);
-    get('files').append(button);
+  function renderFiles(files) {
+    get('files').replaceChildren();
+    for (const name of files) {
+      const button = document.createElement('button');
+      button.textContent = name;
+      button.onclick = () => choose('open', name);
+      get('files').append(button);
+    }
+    if (!files.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'No notebooks in this folder yet.';
+      get('files').append(empty);
+    }
   }
-  if (!state.files.length) {
-    const empty = document.createElement('p');
-    empty.textContent = 'No notebooks in this folder yet.';
-    get('files').append(empty);
-  }
+  renderFiles(state.files);
+  document.addEventListener('cj-files', event => {
+    if (!busy) renderFiles(event.detail);
+  });
   enable(true);
   await showDrafts();
 }

@@ -66,6 +66,8 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     assert.equal(config.token, '');
     assert.ok(config.federated_extensions.some(e => e.name === '@jupyter-widgets/jupyterlab-manager'));
     assert.match(html, /bridge\.mjs/);
+    assert.match(html, /footer\.css/);
+    assert.match(await (await fetch(url + 'bridge.mjs')).text(), /footer\.mjs/);
     const asset = html.match(/src="([^"]*\/main\.[^"]+\.js[^"]*)"/)[1];
     assert.ok((await (await fetch(new URL(asset, url))).text()).length > 1000);
     assert.ok((await json(new URL(config.fullSettingsUrl, url))).settings.length > 0);
@@ -119,6 +121,10 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     ws.close();
     await once(ws, 'close');
     await json(api + 'sessions/' + session.id, 'DELETE');
+    const { logs } = await json(url + 'logs');
+    assert.match(logs, /Jupyter server ready/);
+    assert.match(logs, /WebSocket connected/);
+    assert.doesNotMatch(logs, /Sales data|127\.0\.0\.1|values =|ZeroDivisionError/);
     assert.deepEqual(await json(api + 'kernels'), []);
     await server.close();
     const reopened = await startServer({ directory });

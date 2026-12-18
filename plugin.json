@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "copilot-jupyter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Use Jupyter Notebook 7 inside Copilot Desktop. Review Copilot drafts, run cells and save real notebooks.",
   "repository": "https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin",
   "keywords": ["notebook", "python", "jupyter", "canvas"],

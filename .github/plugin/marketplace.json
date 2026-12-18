@@ -5,6 +5,6 @@
     "name": "copilot-jupyter",
     "source": "./",
     "description": "Use Jupyter Notebook 7 inside Copilot Desktop with editable Copilot drafts and local Python.",
-    "version": "0.2.0"
+    "version": "0.3.0"
   }]
 }

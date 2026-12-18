@@ -29,6 +29,7 @@ test('Ask preview only includes bounded plain text', () => {
     { traceback: ['\x1b[31mError\x1b[0m'] },
   ] };
   assert.deepEqual(shareData(cell), { source: 'x', output: 'ok\nError' });
+  assert.deepEqual(shareData(cell, false), { source: 'x', output: '' });
   assert.equal(shareData({ ...cell, getOutputs: () => [{ text: 'x'.repeat(6000) }] }).output.length, 4000);
 });
 

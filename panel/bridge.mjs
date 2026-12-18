@@ -1,3 +1,5 @@
+import { footer } from './footer.mjs';
+
 // This module runs inside Notebook 7. Use the shared document so Jupyter
 // handles undo, selection, collaborative changes, rendering and autosave.
 export function appendDrafts(model, cells) {
@@ -7,10 +9,10 @@ export function appendDrafts(model, cells) {
   return cells.map(cell => cell.id);
 }
 
-export function shareData(cell) {
+export function shareData(cell, includeOutput = true) {
   const source = cell.getSource();
   if (source.length > 50000) throw new Error('Choose a cell under 50,000 characters.');
-  const output = (cell.getOutputs?.() ?? []).map(item => {
+  const output = (includeOutput ? cell.getOutputs?.() ?? [] : []).map(item => {
     const text = item.text ?? item.traceback?.join('\n') ?? item.data?.['text/plain'] ?? '';
     return Array.isArray(text) ? text.join('') : String(text);
   }).join('\n').replace(/\x1b\[[0-9;]*m/g, '').slice(-4000);
@@ -31,10 +33,10 @@ function showShare(panel) {
   const cell = panel.content.activeCell?.model.sharedModel;
   if (!cell) return;
   let data;
-  try { data = shareData(cell); } catch (error) { window.alert(error.message); return; }
+  try { data = shareData(cell, footer?.settings.includeOutput); } catch (error) { window.alert(error.message); return; }
   const dialog = document.createElement('dialog');
   const heading = document.createElement('strong');
-  heading.textContent = 'Send this cell and text output to Copilot?';
+  heading.textContent = data.output ? 'Send this cell and text output to Copilot?' : 'Send this cell to Copilot?';
   const preview = document.createElement('pre');
   preview.style.cssText = 'max-height:45vh;max-width:75vw;overflow:auto;white-space:pre-wrap';
   preview.textContent = data.source + (data.output ? '\n\nOutput\n' + data.output : '');
@@ -58,20 +60,24 @@ function showShare(panel) {
 
 export async function attach(panel, api = request) {
   await panel.context.ready;
+  await footer?.ready;
   const model = panel.content.model.sharedModel;
   const button = document.createElement('button');
   button.textContent = 'Ask Copilot';
+  button.id = 'cj-ask';
   button.className = 'jp-ToolbarButtonComponent';
   button.title = 'Preview the active cell and text output before sending to Copilot';
   button.onclick = () => showShare(panel);
   button.hidden = true;
   panel.toolbar.node.append(button);
-  let timer;
+  footer?.connect(panel);
+  let timer, offline = false;
   const poll = async () => {
     if (panel.isDisposed) return;
     try {
       const { cells, canAsk, path } = await api('drafts');
       if (panel.isDisposed || path !== panel.context.path) return;
+      if (offline) { footer?.record('recovered'); offline = false; }
       button.hidden = !canAsk;
       if (cells.length) {
         const ids = appendDrafts(model, cells);
@@ -79,6 +85,7 @@ export async function attach(panel, api = request) {
       }
       button.title = 'Preview the active cell and text output before sending to Copilot';
     } catch {
+      if (!offline) { footer?.record('offline'); offline = true; }
       button.title = 'Copilot connection interrupted. Retrying…';
     } finally {
       if (!panel.isDisposed) timer = setTimeout(poll, 1200);
@@ -106,6 +113,7 @@ async function connect() {
 }
 
 if (typeof window !== 'undefined') connect().catch(() => {
+  footer?.record('bridgeError');
   const notice = document.createElement('p');
   notice.textContent = 'Copilot could not connect to the notebook. Save your work and reopen the canvas.';
   document.body.prepend(notice);

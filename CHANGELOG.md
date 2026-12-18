@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-12-17
+
+Use the footer in the launcher and notebook to refresh, read version notes, adjust code size and sharing preferences, copy diagnostic logs or open a GitHub issue.
+
 ## 0.2.0 — 2026-12-17
 
 Open the official Jupyter Notebook 7 editor inside Copilot Desktop. Use native keyboard shortcuts, completion, rich output and autosave, and receive Copilot drafts in your open notebook without running them.

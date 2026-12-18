@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { info } from '../src/support.mjs';
 
 const read = path => readFileSync(path, 'utf8');
 const json = path => JSON.parse(read(path));
@@ -19,8 +20,10 @@ for (const item of [lock, lock.packages[''], plugin, entry]) {
 assert.equal(marketplace.name, pkg.name);
 assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0);
 assert.ok(read('CHANGELOG.md').startsWith('# Changelog\n\n## ' + pkg.version + ' '));
+assert.equal(info.releases[0].version, pkg.version);
+assert.ok(info.releases.every(note => note.date && note.summary));
 assert.ok(read('skills/notebook/SKILL.md').includes('append_cells'));
-for (const path of [plugin.extensions['com.github.copilot'].logo, 'panel/index.html', 'panel/style.css', 'panel/bridge.mjs',
+for (const path of [plugin.extensions['com.github.copilot'].logo, 'panel/index.html', 'panel/style.css', 'panel/bridge.mjs', 'panel/footer.mjs', 'panel/footer.css',
   'com.github.copilot/extensions/jupyter/extension.mjs', 'AGENTS.md', 'src/kernel.py.lock']) {
   assert.ok(existsSync(path), 'Missing file ' + path);
 }

@@ -12,7 +12,7 @@ for (const target of [extension, skill]) {
 await mkdir(join(home, 'extensions'), { recursive: true });
 await mkdir(join(home, 'skills'), { recursive: true });
 await mkdir(extension);
-for (const path of ['src', 'panel', 'assets', 'com.github.copilot']) {
+for (const path of ['src', 'panel', 'assets', 'com.github.copilot', 'plugin.json', 'CHANGELOG.md']) {
   await cp(path, join(extension, path), { recursive: true, filter: file => !file.includes('__pycache__') });
 }
 await mkdir(skill);
