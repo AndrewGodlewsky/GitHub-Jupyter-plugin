@@ -162,7 +162,7 @@ test('cell view wires Play, checkboxes, Classic Jupyter and consent to the click
   const app = { shell: {}, commands: { execute: async () => { ran.push(book.activeCellIndex); return true; } } };
   const api = async (_, action) => sent.push(action);
   const panel = { content: book, context: { path: 'Demo.ipynb', model: {} }, sessionContext: {}, toolbar: {} };
-  ui = mountWorkspace(panel, app, api, (cell, split) => showShare(cell, split, api));
+  ui = mountWorkspace(panel, app, api, (cell, split, options) => showShare(cell, split, api, options));
   ui.sync({ canAsk: true });
   const rows = document.querySelectorAll('.cj-cellbar');
   assert.equal(rows.length, 3);
