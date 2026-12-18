@@ -6,10 +6,12 @@ body.cj-live {
   --cj-side: 0px; --cj-right: 0px;
 }
 body.cj-live[data-jp-theme-light="false"] {
+  color-scheme: dark;
   --cj-bg: #16181c; --cj-paper: #1e2126; --cj-field: #191c20; --cj-fg: #e5e8ed;
   --cj-muted: #a0aab8; --cj-line: #373d47; --cj-hover: #30363e;
   --cj-brand: #ff995b; --cj-tint: #3b2921; --cj-focus: #85bcff;
 }
+body.cj-live[data-jp-theme-light="true"] { color-scheme: light }
 body.cj-with-files { --cj-side: clamp(245px, 24vw, 315px) }
 body.cj-live > #main {
   top: var(--cj-top) !important; left: var(--cj-side) !important;
@@ -89,6 +91,13 @@ body.cj-cards :is(#top-panel-wrapper, #menu-panel-wrapper, #spacer-widget-top, #
 .cj-batch { flex: 1 0 100%; flex-wrap: wrap; background: var(--cj-tint); border-radius: 7px }
 .cj-summary { flex: 1 1 135px; padding: 5px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .cj-focus { flex-wrap: wrap }
+.cj-split-guide {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--cj-tint);
+  padding: 9px clamp(8px, 2vw, 26px);
+}
+.cj-split-guide span { flex: 1 1 220px; font-size: 13px }
+body:not(.cj-cards) .cj-split-guide, body.cj-hide-ask .cj-split-guide { display: none }
+.cj-focus:not(:empty) { margin-right: auto }
 body:not(.cj-cards) .cj-tools, body:not(.cj-cards) .cj-cellbar, .cj-note:has(> span:empty):has(.cj-focus:empty),
 body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
 .cj-note { justify-content: space-between; padding-block: 4px; background: var(--cj-tint); font-size: 12px }

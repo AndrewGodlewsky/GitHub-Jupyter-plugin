@@ -3,13 +3,19 @@ import { cellTools, languageOf } from './tools.mjs';
 
 // Keep Jupyter's live editors and output widgets. Controls refer to stable cell
 // IDs because cell indices change when users insert, move or delete a step.
+function matchesTarget(cell, target) {
+  if (!cell || cell.cell_type !== target.kind) return false;
+  if (target.fromFile) return cell.getSource() === '' && !cell.getOutputs().length && cell.execution_count == null;
+  return cell.getSource() === target.source;
+}
+
 export function applyProposal(model, focus) {
   const index = model.cells.findIndex(c => c.id === focus.cellId);
   const cell = model.cells[index];
   const targets = focus.selection ?? [focus];
   const indices = targets.map(t => model.cells.findIndex(c => c.id === t.cellId));
   if (!cell || targets.some((t, i) => indices[i] < 0 || (i && indices[i] <= indices[i - 1]) ||
-      model.cells[indices[i]].cell_type !== t.kind || model.cells[indices[i]].getSource() !== t.source)) {
+      !matchesTarget(model.cells[indices[i]], t))) {
     throw new Error('This cell changed or was removed. Dismiss the proposal and share the current version.');
   }
   const changes = focus.proposal.cells;
@@ -134,7 +140,7 @@ export function mountWorkspace(panel, app, api, share) {
   const message = el('span');
   const focusBar = el('div', '', 'cj-focus');
   let focus, canAsk = false, running = false, cancelled = false, leaving = false, classic = false;
-  let timeout, inspect, projectPython = false, progress = '';
+  let timeout, splitWait, inspect, projectPython = false, progress = '';
   let workingFolder = '', linkedScript, saveState;
   const notebookPath = () => projectPath(workingFolder, panel.context.path);
   const kernel = () => panel.sessionContext.session?.kernel;
@@ -216,12 +222,42 @@ export function mountWorkspace(panel, app, api, share) {
     const numbers = cells.map(item => model.cells.indexOf(item) + 1);
     share(cell, split, { ...options, numbers,
       isCurrent: () => cells.every((item, i) => item.id === 'value' || model.cells[numbers[i] - 1] === item),
-      sent: () => tell('Sent to Copilot. Continue in main chat.'),
+      sent: splitting => tell(splitting ? 'Split requested. The proposed cells will appear here for review.' : 'Sent to Copilot. Continue in main chat.'),
       replacing: Boolean(focus && focus.cellId !== cell.id) });
   }
   const shared = { panel, tracker, model, api, share: startChat, kernel, busy, execute, canChat, tell, el, button, dialog, layout,
     inspectButton, deleteCell, hasProposal: () => Boolean(focus?.proposal) };
   const tools = cellTools(shared);
+  const splitGuide = el('div', '', 'cj-split-guide');
+  const splitHint = el('span');
+  const picker = el('input');
+  picker.type = 'file';
+  picker.hidden = true;
+  const blank = cell => cell?.cell_type === 'code' && !cell.getSource() && !cell.getOutputs().length && cell.execution_count == null;
+  const splitAction = button('Split a file with AI…', () => {
+    const cell = model.cells[0];
+    if (blank(cell)) picker.click();
+    else startChat(cell, true);
+  }, 'cj-primary');
+  picker.onchange = guard(async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    const cell = model.cells[0];
+    if (/\.ipynb$/i.test(file.name)) throw new Error('Open notebooks in Files. Choose a script or text file to split.');
+    if (file.size > 200000) throw new Error('Choose a UTF-8 text file up to 50,000 characters.');
+    let fileSource;
+    try { fileSource = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()); }
+    catch { throw new Error('Could not read this file as UTF-8 text. Choose a script or text file.'); }
+    if (!fileSource.trim() || fileSource.includes('\0') || fileSource.length > 50000) {
+      throw new Error('Choose a nonempty UTF-8 text file up to 50,000 characters.');
+    }
+    if (cell !== model.cells[0] || !blank(cell) || model.cells.length !== 1 || linkedScript) {
+      throw new Error('The notebook changed. Use an empty notebook to split a file here.');
+    }
+    startChat(cell, true, { fileSource, fileName: file.name });
+  });
+  splitGuide.append(picker, splitAction, splitHint);
   const reviewScript = button('Review script…', guard(() => tools.reviewScript()), 'cj-outline');
   reviewScript.hidden = true;
   reviewScript.setAttribute('aria-haspopup', 'dialog');
@@ -244,7 +280,7 @@ export function mountWorkspace(panel, app, api, share) {
     button('+ Text', add('markdown'), '', 'Add a Markdown text cell below the active cell'),
     hint, el('span', '', 'cj-spacer'), stop, reset, selection);
   note.append(message, focusBar);
-  header.append(identity, bar, note);
+  header.append(identity, bar, splitGuide, note);
   document.body.append(header, project);
   document.body.classList.add('cj-cards', 'cj-live');
   panel.toolbar.hide?.();
@@ -307,6 +343,16 @@ export function mountWorkspace(panel, app, api, share) {
     status.textContent = savingStatus + ' · ' + (projectPython ? 'Project .venv' : 'Python 3') + ' · ' +
       (progress || runtime || state || 'Connecting');
     status.classList.toggle('cj-save-failed', saveState === 'failed');
+    const first = model.cells[0];
+    const empty = blank(first);
+    splitGuide.hidden = !canChat() || model.cells.length !== 1 || !first || Boolean(focus) ||
+      (empty ? Boolean(linkedScript) : !first.getSource().trim());
+    if (!splitGuide.hidden) {
+      splitAction.textContent = empty ? 'Split a file with AI…' : 'Split this cell with AI…';
+      splitHint.textContent = empty ? 'Choose a script or paste code below. Review the steps here before running them.' :
+        first.cell_type === 'raw' ? 'This is a source preview. Ask Copilot for runnable Python cells.' :
+          'Turn this cell into smaller Python steps you can run one at a time.';
+    }
     const numbers = [];
     let count = 0;
     model.cells.forEach((cell, index) => {
@@ -377,26 +423,40 @@ export function mountWorkspace(panel, app, api, share) {
     }
     await api('command', { type: 'review', requestId: target.requestId,
       proposalId: target.proposal?.id, decision });
-    const keep = decision === 'dismiss' || (decision === 'apply' && !target.split && target.purpose === 'edit');
+    const keep = (decision === 'dismiss' && !target.split) || (decision === 'apply' && !target.split && target.purpose === 'edit');
     setFocus(keep ? { ...target, proposal: undefined,
       source: decision === 'apply' ? target.proposal.cells[0].source : target.source } : null);
-    if (decision === 'apply') tell('Changes applied. Review the new code before running it.');
+    if (decision === 'apply' && target.split) {
+      const code = target.proposal.cells.filter(c => c.cell_type === 'code');
+      const index = model.cells.findIndex(c => c.id === code[0].id);
+      if (index >= 0) {
+        book.deselectAll();
+        book.activeCellIndex = index;
+        book.widgets[index]?.node.scrollIntoView?.({ block: 'nearest' });
+      }
+      tell('Added ' + code.length + ' code cells. Start with Run on ' + (index >= 0 ? 'cell ' + (index + 1) : 'the first code cell') + '.');
+    } else if (decision === 'apply') tell('Changes applied. Review the new code before running it.');
     if (decision === 'dismiss') tell('Suggestion dismissed. Your cells are unchanged.');
-    if (decision === 'end') tell('Chat focus ended.');
+    if (decision === 'end') tell(target.split ? 'Stopped waiting for this split. You can start again.' : 'Chat focus ended.');
   }
 
   function preview(target) {
     const box = dialog(target.purpose === 'tests' ? 'Review proposed tests' : target.split || target.selection ? 'Review proposed steps' : 'Review cell edit');
     const targets = target.selection ?? [target];
     const cells = targets.map(item => model.cells.find(c => c.id === item.cellId));
-    const stale = cells.some((c, i) => !c || c.getSource() !== targets[i].source || c.cell_type !== targets[i].kind ||
+    const stale = cells.some((c, i) => !matchesTarget(c, targets[i]) ||
       (i > 0 && model.cells.indexOf(c) <= model.cells.indexOf(cells[i - 1])));
     const warning = el('p', stale ? 'This cell changed or was removed. Copy any suggestions you want to keep, then dismiss.' :
+      target.fromFile ? 'These steps will replace the empty cell in this notebook. The original file stays unchanged. No code will run.' :
       target.purpose === 'tests' ? 'New tests will go below this cell. No code will run.' :
       target.selection ? 'New steps will replace these cells at the first selected position. Intervening cells stay in the notebook. No code will run.' :
         'This change replaces only this cell and clears its old output. No code will run.');
     warning.setAttribute('role', 'status');
-    for (const cell of cells) box.append(el('h3', cell ? 'Current cell ' + (model.cells.indexOf(cell) + 1) : 'Cell removed'), el('pre', cell?.getSource() ?? ''));
+    if (target.split) {
+      const original = el('details');
+      original.append(el('summary', 'View original source'), el('pre', target.source));
+      box.append(original);
+    } else for (const cell of cells) box.append(el('h3', cell ? 'Current cell ' + (model.cells.indexOf(cell) + 1) : 'Cell removed'), el('pre', cell?.getSource() ?? ''));
     target.proposal.cells.forEach((c, i) => box.append(el('h3', 'Step ' + (i + 1) + ' · ' + c.cell_type), el('pre', c.source)));
     const actions = el('div', '', 'cj-actions');
     const decide = decision => async () => {
@@ -405,7 +465,7 @@ export function mountWorkspace(panel, app, api, share) {
       catch (error) { warning.textContent = error.message; apply.disabled = stale; dismiss.disabled = false; }
     };
     const apply = button(target.purpose === 'tests' ? 'Insert tests' : target.selection ? 'Replace selected cells' :
-      target.split ? 'Replace with steps' : 'Apply changes', decide('apply'), 'cj-primary');
+      target.fromFile ? 'Insert steps' : target.split ? 'Replace with steps' : 'Apply changes', decide('apply'), 'cj-primary');
     const dismiss = button('Dismiss', decide('dismiss'));
     apply.disabled = stale;
     actions.append(button('Review later', () => box.close()), dismiss, apply);
@@ -416,11 +476,17 @@ export function mountWorkspace(panel, app, api, share) {
   function setFocus(next) {
     if (next?.requestId === focus?.requestId && next?.proposal?.id === focus?.proposal?.id) return;
     focus = next;
+    clearTimeout(splitWait);
     focusBar.replaceChildren();
     if (focus) {
       focusBar.append(el('span'));
-      if (focus.proposal) focusBar.append(button('Review', () => preview(focus), 'cj-primary'));
-      else focusBar.append(button('End chat focus', guard(() => review(focus, 'end'))));
+      if (focus.proposal) focusBar.append(button(focus.split ? 'Review steps' : 'Review', () => preview(focus), 'cj-primary'));
+      else {
+        focusBar.append(button(focus.split ? 'Stop waiting' : 'End chat focus', guard(() => review(focus, 'end'))));
+        if (focus.split) splitWait = setTimeout(() => {
+          focusBar.append(el('span', 'Still waiting? Check main chat. If Copilot only replied with text, ask it to submit the steps to this canvas or stop waiting and try again.'));
+        }, 30000);
+      }
     }
     refreshRows();
   }
@@ -464,9 +530,13 @@ export function mountWorkspace(panel, app, api, share) {
       const index = model.cells.findIndex(c => c.id === focus.cellId);
       const label = focus.selection ? focus.selection.length + ' cells' : focus.cellId === 'value' ? 'Variable' :
         index < 0 ? 'Cell removed' : 'Cell ' + (index + 1);
-      focusBar.firstChild.textContent = label + ' · ' + (focus.proposal ? 'Suggestion ready' : 'In main chat');
+      focusBar.firstChild.textContent = focus.split ? (focus.proposal ?
+        focus.proposal.cells.filter(c => c.cell_type === 'code').length + ' code cells ready. Review before running.' :
+        'Waiting for Copilot to split the source. No cells have changed yet.') :
+        label + ' · ' + (focus.proposal ? 'Suggestion ready' : 'In main chat');
     }
-    const widgets = new Set(book.widgets);
+    const cells = new Set(model.cells);
+    const widgets = new Set(book.widgets.filter(widget => cells.has(widget.model.sharedModel)));
     for (const [widget, row] of rows) {
       if (widgets.has(widget)) continue;
       row.node.remove();
@@ -474,6 +544,7 @@ export function mountWorkspace(panel, app, api, share) {
     }
     const live = new Set();
     book.widgets.forEach((widget, index) => {
+      if (!widgets.has(widget)) return;
       const cell = widget.model.sharedModel;
       live.add(cell.id);
       let row = rows.get(widget);
@@ -524,6 +595,7 @@ export function mountWorkspace(panel, app, api, share) {
       inspect.dispose();
       resize.disconnect();
       clearTimeout(timeout);
+      clearTimeout(splitWait);
       for (const [signal, fn] of signals) signal?.disconnect(fn);
       header.remove();
       project.remove();

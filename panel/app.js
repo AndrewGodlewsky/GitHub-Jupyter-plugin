@@ -88,6 +88,7 @@ async function start() {
     if (file?.size > 50_000_000) throw new Error('Open larger files directly from the working folder.');
     const action = { type: 'start', folder: state.folder, mode: split ? 'split' : mode, name, source,
       document: file && JSON.parse(await file.text()) };
+    if (document.documentElement.style.colorScheme === 'dark') action.dark = true;
     if (get('venv').checked) action.projectPython = true;
     if (sidebar) {
       await sidebar.switchNotebook(action);
@@ -124,6 +125,9 @@ async function showDrafts() {
 
 function choose(mode, source = '', file) {
   selection = { mode, source, file };
+  const idle = Boolean(sidebar && mode === 'new');
+  document.body.classList.toggle('browsing', idle);
+  get('new-notebook').hidden = !idle;
   get('error').textContent = '';
   get('selection').hidden = mode === 'new';
   get('selection').textContent = mode === 'example' ? 'A week in focus' : source;
@@ -255,6 +259,16 @@ async function browse(folder) {
 async function init() {
   if (sidebar) {
     document.body.classList.add('sidebar');
+    const parent = sidebar.ownerDocument;
+    const matchTheme = () => {
+      const light = parent.body.dataset.jpThemeLight;
+      document.documentElement.style.colorScheme = light ? (light === 'true' ? 'light' : 'dark') :
+        parent.documentElement.style.colorScheme;
+    };
+    matchTheme();
+    const themeObserver = new MutationObserver(matchTheme);
+    themeObserver.observe(parent.body, { attributes: true, attributeFilter: ['data-jp-theme-light'] });
+    window.addEventListener('pagehide', () => themeObserver.disconnect(), { once: true });
     get('close-files').hidden = false;
     get('close-files').onclick = () => sidebar.closeFiles();
     document.addEventListener('keydown', event => {
@@ -291,10 +305,21 @@ async function init() {
     choose('example', 'Focus hours.ipynb');
     get('launch').focus();
   };
-  get('reset').onclick = () => { choose('new'); get('name').select(); };
+  if (sidebar) get('reset').textContent = 'Cancel';
+  get('reset').onclick = () => {
+    choose('new');
+    if (sidebar) get('new-notebook').focus();
+    else get('name').select();
+  };
+  get('new-notebook').onclick = () => {
+    document.body.classList.remove('browsing');
+    get('new-notebook').hidden = true;
+    get('reset').hidden = false;
+    get('name').select();
+  };
   get('new').onsubmit = event => {
     event.preventDefault();
-    start();
+    if (!document.body.classList.contains('browsing')) start();
   };
   get('import').onclick = () => get('file').click();
   get('file').onchange = event => {

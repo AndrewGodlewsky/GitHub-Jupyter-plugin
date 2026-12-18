@@ -104,6 +104,8 @@ main footer p { font-size: 12px; margin: 4px 0 10px }
 .illustration circle { fill: var(--bg) }
 @media(max-height: 780px) { .illustration { display: none } }
 .sidebar #welcome { display: none }
+.sidebar.browsing #label, .sidebar.browsing #new > :not(#error) { display: none }
+.sidebar.browsing #new, .sidebar.browsing .actions { margin: 0 }
 .sidebar { padding: 0 !important }
 .sidebar main { height: 100dvh; grid-template-columns: 1fr; grid-template-rows: minmax(190px, 1fr) auto }
 .sidebar .workspace { min-height: 0; max-height: 55vh; border-top: 1px solid var(--line) }

@@ -10,7 +10,7 @@ body[data-cj-size="14"] .jp-Notebook { --jp-code-font-size: 14px }
 body[data-cj-size="16"] .jp-Notebook { --jp-code-font-size: 16px }
 body[data-cj-size="18"] .jp-Notebook { --jp-code-font-size: 18px }
 #cj-footer, #cj-dialog, #cj-toast {
-  color-scheme: light dark;
+  color-scheme: inherit;
   --cj-link: light-dark(#075eb5, #58a6ff);
   --cj-paper: var(--jp-layout-color0, light-dark(#fff, #101010));
   --cj-ink: var(--jp-ui-font-color1, light-dark(#20242b, #eff1f5));

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { existsSync } from 'node:fs';
-import { lstat, mkdtemp, rm, stat } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -19,7 +19,7 @@ export async function projectPython(root) {
   } catch { /* No usable project environment. */ }
 }
 
-export async function startJupyter({ directory, base, signal, onExit, record, interpreter }) {
+export async function startJupyter({ directory, base, signal, onExit, record, interpreter, dark }) {
   signal.throwIfAborted();
   const home = await mkdtemp(join(tmpdir(), 'copilot-jupyter-'));
   const token = randomBytes(32).toString('hex');
@@ -35,6 +35,11 @@ export async function startJupyter({ directory, base, signal, onExit, record, in
     }
   }
 
+  if (dark) {
+    const settings = join(env.JUPYTERLAB_SETTINGS_DIR, '@jupyterlab', 'apputils-extension');
+    await mkdir(settings, { recursive: true });
+    await writeFile(join(settings, 'themes.jupyterlab-settings'), JSON.stringify({ theme: 'JupyterLab Dark' }));
+  }
   const child = spawn(existsSync(local) ? local : 'uv',
     ['run', '--no-config', '--locked', '--script', script],
     { cwd: import.meta.dirname, env, windowsHide: true });

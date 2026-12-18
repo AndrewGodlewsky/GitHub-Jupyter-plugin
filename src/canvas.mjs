@@ -88,7 +88,7 @@ export function chatPrompt(id, data, focus) {
     'For proposals use invoke_canvas_action with append_cells and requestId "' + focus.requestId + '" inside the action input alongside cells.',
     'Preserve %%jsnode, %%typescript, %%powershell or %%sql on edits to those cells. JavaScript, TypeScript and PowerShell run in fresh processes.',
     goal ?? (focus.split
-      ? 'Split this source into small reviewable Python steps, in order. Preserve dependencies, show intermediate results, and explain prerequisites and side effects in Markdown. For data or other languages use a Python walkthrough, describing any translation. Return one proposal.'
+      ? 'Split this source now. Call invoke_canvas_action once with append_cells and the supplied requestId. A chat-only answer will leave the notebook empty. Return at least two nonempty Python code cells, in order. Separate setup from results. Show intermediate values, preserve dependencies and explain prerequisites and side effects in Markdown. For data or other languages use a Python walkthrough, describing any translation. Tell the user to select Review steps in the notebook after the proposal succeeds.'
       : 'This is the focused cell for this conversation. For edits now and in follow-ups, propose exactly one complete replacement of the same kind with that requestId. For questions answer in chat. If no request is given, briefly acknowledge the focus and wait for instructions.'),
     'Only the user can apply or run suggested cells. If the request has expired, ask the user to select Talk to AI again. Do not fall back to appending.',
     'User message: ' + focus.instruction,

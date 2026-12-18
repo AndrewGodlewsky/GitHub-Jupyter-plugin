@@ -51,8 +51,20 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
     win.clearTimeout(toastTimer);
     toastTimer = win.setTimeout(() => { toast.textContent = ''; }, 4500);
   }
+  const systemDark = win.matchMedia?.('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const theme = !settings.theme || settings.theme === 'system' ? (systemDark?.matches ? 'dark' : 'light') : settings.theme;
+    doc.documentElement.style.colorScheme = theme;
+    const commands = win.jupyterapp?.commands;
+    if (!panel || !commands?.hasCommand?.('apputils:change-theme')) return;
+    if (doc.body.dataset.jpThemeLight === String(theme === 'light')) return;
+    commands.execute('apputils:change-theme', { theme: theme === 'dark' ? 'JupyterLab Dark' : 'JupyterLab Light' })
+      .catch(() => tell('Could not change the editor theme. Try Classic Jupyter → Settings → Theme.'));
+  }
+  systemDark?.addEventListener('change', () => { if (settings.theme === 'system') applyTheme(); });
   function apply(next) {
     settings = next;
+    applyTheme();
     doc.body.dataset.cjSize = next.codeSize;
     doc.body.classList.toggle('cj-hide-ask', !next.showAsk);
     panel?.update?.();
@@ -79,6 +91,16 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
     const label = el('label', 'Notebook code size');
     label.append(size);
     dialog.append(label);
+    const theme = el('select');
+    const appearance = el('label', 'Theme');
+    for (const [value, text] of [['system', 'Use device setting'], ['dark', 'Dark'], ['light', 'Light']]) {
+      const option = el('option', text);
+      option.value = value;
+      theme.append(option);
+    }
+    theme.value = settings.theme ?? 'system';
+    appearance.append(theme);
+    dialog.append(appearance);
     function toggle(text, checked) {
       const control = el('input');
       control.type = 'checkbox';
@@ -97,7 +119,7 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
       save.disabled = true;
       try {
         apply(await post({ type: 'settings', settings: {
-          codeSize: size.value, showAsk: showAsk.checked, includeOutput: includeOutput.checked,
+          codeSize: size.value, showAsk: showAsk.checked, includeOutput: includeOutput.checked, theme: theme.value,
         } }));
         if (save.isConnected) dialog.close();
         tell('Settings saved');
@@ -236,7 +258,7 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
   win.addEventListener('error', () => record('clientError'));
   win.addEventListener('unhandledrejection', () => record('clientError'));
   return { ready, record, get settings() { return settings; },
-    connect(value) { panel = value; record('connected'); } };
+    connect(value) { panel = value; applyTheme(); record('connected'); } };
 }
 
 export const footer = typeof document === 'undefined' || window.frameElement?.id === 'cj-project' ? null : mountFooter(document);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0 — 2026-12-18
+
+Split a file directly in a blank notebook. Preview what Copilot receives, follow the request and review at least two code cells before inserting them. The launcher and Jupyter now share a device, dark or light theme setting.
+
 ## 0.7.1 — 2026-12-18
 
 Open a project notebook in place or work on a copy. Preview the destination, return to the current notebook without restarting, and retry failed saves. Review linked script changes separately from Save notebook.

@@ -99,7 +99,7 @@ export async function startServer({ directory, name, send, launch = startJupyter
       if (!runtime) {
         record('starting');
         try {
-          runtime = await launch({ directory: working, interpreter, base, signal: controller.signal, record, onExit() {
+          runtime = await launch({ directory: working, interpreter, dark: action.dark === true, base, signal: controller.signal, record, onExit() {
             record('stopped');
             runtime = null;
             path = null;
@@ -172,7 +172,7 @@ export async function startServer({ directory, name, send, launch = startJupyter
         } else if (action.type === 'review') {
           const target = drafts.focus && { ...drafts.focus };
           drafts.review(action);
-          if (action.decision === 'apply') link?.remap(target);
+          if (action.decision === 'apply' && !target?.fromFile) link?.remap(target);
         } else if (action.type === 'previewed' && action.cellId === splitId) {
           splitId = undefined;
         } else if (action.type === 'ack' && Array.isArray(action.ids)) {

@@ -59,10 +59,14 @@ The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot
 
 ### Break a file into runnable steps
 
-1. Open `/notebook` in a local Copilot session. Pick a script or text file in **Files** and select **Split with AI**. Choose **Create & preview for AI**. This starts Jupyter and saves a new notebook beside the original. The first cell holds a non-executable copy of the source.
-2. Review the text for secrets. **Cancel** keeps the copy local. You can edit it and choose **Split with AI…** again. The copy is already on disk, so check the notebook before committing or sharing it.
-3. Choose **Logical steps**, **By function**, **Explain**, **Debug** or **Deep dive**. Optionally ask for something specific, such as “Show the table after each transformation.” Choose **Send to chat**. Copilot proposes small Python and Markdown cells. To run a supported script in its original language, use **Use original code → Create notebook**.
-4. Choose **Review** to inspect the steps. **Review later** keeps the suggestion available, **Dismiss** discards it, and **Replace with steps** updates the notebook. Nothing runs on approval. Run prerequisites first.
+**Already looking at an empty notebook?** Choose **Split a file with AI…** above the first cell and pick a local script. This uses the current notebook. No second notebook or link to the original file is created. You can also paste code into the empty cell and choose **Split this cell with AI…**.
+
+1. Review the source for secrets. Choose **Logical steps**, **By function**, **Explain**, **Debug** or **Deep dive**. Optionally describe the result you want to inspect.
+2. Choose **Send to Copilot for splitting**. Wait for the number of proposed code cells to appear in the notebook. If Copilot only replies in chat, ask it to submit the steps to the canvas. **Stop waiting** expires that request.
+3. Choose **Review steps**. Inspect the code, then choose **Insert steps** for a picked file or **Replace with steps** for existing source. **Review later** keeps the suggestion available. **Dismiss** discards it.
+4. Press **Run** on the first code cell. Check its output, then run the next step when ready. Applying the split never runs code.
+
+**Starting from Files?** Select the script, choose **Split with AI → Create & preview for AI** and follow the same review steps. This route saves a separate notebook beside the file with a non-executable source cell. Canceling the preview keeps that local copy. Choose **Split this cell with AI…** to resume. For a supported script, this route can also [link edits back to the original](#apply-notebook-changes-to-a-script).
 
 AI splitting accepts nonempty UTF-8 text up to 50,000 characters. For a larger Python file use **Use original code** where possible, then split individual cells. Use the regular data preview for binary or large data files. AI features require a connected Copilot session.
 
@@ -161,7 +165,7 @@ Copilot drafts queue until you start Jupyter. Ordinary drafts appear at the end 
 The launcher and notebook share a footer. **Copilot Jupyter** opens the repository. Select the version to read release notes.
 
 - **Refresh files** updates the current folder. **Reload notebook…** asks before clearing the page’s history, watches and checked cells. If you have unsaved edits, choose **Save and reload** or **Cancel**. Wait for running cells to finish first.
-- **Settings** changes notebook code size, the visibility of **Talk to AI**, and the default for including text output. Preferences persist locally for future canvases.
+- **Settings → Theme** follows the device by default. Choose **Dark** or **Light** to override it for the launcher, notebook and Files panel. Settings also control code size, **Talk to AI** visibility and the output sharing default. Preferences persist locally.
 - **Show logs** displays the last 150 plugin events for this canvas. Reproduce the problem, refresh the logs and choose **Copy logs**. If clipboard access is blocked, use Ctrl+C or Cmd+C on the selected text. **Clear** removes previous entries. Closing the canvas discards them.
 - **Feedback** opens a blank [GitHub issue](https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin/issues/new). Describe what happened and paste any logs you want to include. You decide what to submit.
 
@@ -202,5 +206,5 @@ See the [usability review](docs/usability.md) for the interaction risks and a sh
 4. Save, close and reopen the file. Check that outputs remain, the kernel starts fresh and the toolbar is usable at narrow canvas widths.
 5. Check that the footer stays visible on both screens. Open version notes, change code size, cancel a refresh with unsaved edits, copy logs and check that Feedback opens a new issue form. Leave the form unsubmitted.
 6. In a new canvas, browse into a subfolder, filter for a sample CSV and refresh. Select it, start Jupyter and run the preview. Confirm the notebook saves beside the CSV and reopens from **Files**.
-7. Select a small synthetic script and **Split with AI → Create & preview for AI**. Review, send and apply. Check two nonadjacent code cells and run them. Confirm the skipped step stays idle and the original file is unchanged.
+7. In a blank notebook, choose **Split a file with AI…** and use a synthetic script. Check cancel, send, review and insertion. Repeat via **Files → Split with AI → Create & preview for AI**. Confirm the original file is unchanged. Check both workflows in **Settings → Theme → Dark**.
 8. Open **Inspect**, pin a watch and check the timeline. Try the dependency preview, compare two chart runs, review test generation and restore an edit. Test source sync only on a disposable script. Modify it externally and confirm the write is blocked.

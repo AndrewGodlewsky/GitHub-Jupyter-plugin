@@ -55,6 +55,7 @@ test('Split with AI uses a raw local copy, waits for consent and routes one prop
   assert.match(prompts[0], /Split this source/);
   assert.throws(() => new Drafts().propose(requestId, [code('bad')]), /expired/);
   assert.throws(() => server.drafts.propose(requestId, [{ kind: 'markdown', source: 'oops' }]), /Python/);
+  assert.throws(() => server.drafts.propose(requestId, [code(text), code('   ')]), /at least two/);
   server.drafts.propose(requestId, [code('x = 4'), code('x * 2')]);
   const { focus } = await poll();
   assert.deepEqual((await poll()).cells, []);
@@ -140,6 +141,81 @@ test('selected steps run in order, skip unchecked cells, stop on errors and prot
   assert.equal(runs, 1);
   await assert.rejects(runSteps(book, { execute() { model.cells[1].setSource('new'); return true; } },
     new Set([a, b])), /changed/);
+});
+
+test('blank notebook splits a picked file in place only after sharing and reviewing', async t => {
+  const { window } = new JSDOM('<body></body>');
+  globalThis.document = window.document;
+  globalThis.window = window;
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.remove(); };
+  let ui;
+  t.after(() => { ui?.dispose(); window.close(); delete globalThis.document; delete globalThis.window; delete globalThis.ResizeObserver; });
+  const model = YNotebook.create();
+  t.after(() => model.dispose());
+  const drafts = new Drafts();
+  drafts.append([code('')]);
+  model.insertCells(0, drafts.pending);
+  const book = content(model);
+  book.widgets[0].node = document.createElement('article');
+  const requests = [];
+  const api = async (_, action) => {
+    requests.push(action.type);
+    if (action.type === 'ask') await drafts.share(action, async data => {
+      assert.equal(JSON.parse(data).source, 'x = 2\nprint(x)');
+    });
+    else {
+      drafts.review(action);
+      if (action.decision === 'apply') {
+        book.widgets = content(model).widgets;
+        for (const widget of book.widgets) widget.node = document.createElement('article');
+      }
+    }
+  };
+  const panel = { content: book, context: { path: 'Untitled.ipynb', model: {} }, sessionContext: {}, toolbar: {} };
+  ui = mountWorkspace(panel, { shell: {}, commands: { execute() { assert.fail('Unexpected run'); } } }, api,
+    (cell, split, options) => showShare(cell, split, api, options));
+  const poll = () => ui.sync({ canAsk: true, focus: structuredClone(drafts.focus) });
+  const find = selector => document.querySelector(selector);
+  const click = label => [...document.querySelectorAll('button')].find(b => b.textContent === label).onclick();
+  poll();
+  assert.equal(find('.cj-split-guide').hidden, false);
+  const input = find('.cj-split-guide input');
+  const file = { name: 'demo.py', size: 14, arrayBuffer: async () => new TextEncoder().encode('x = 2\nprint(x)') };
+  Object.defineProperty(input, 'files', { value: [file] });
+  await input.onchange();
+  assert.match(find('dialog h2').textContent, /demo.py/);
+  assert.equal(find('dialog pre').textContent, 'x = 2\nprint(x)');
+  await click('Cancel');
+  assert.deepEqual(requests, []);
+  assert.equal(model.cells[0].getSource(), '');
+  await input.onchange();
+  await click('Send to Copilot for splitting');
+  poll();
+  assert.match(find('.cj-focus').textContent, /Waiting for Copilot/);
+  await click('Stop waiting');
+  assert.equal(drafts.focus, undefined);
+  await input.onchange();
+  await click('Send to Copilot for splitting');
+  drafts.propose(drafts.focus.requestId, [code('x = 2'), code('print(x)')]);
+  poll();
+  assert.match(find('.cj-focus').textContent, /2 code cells ready/);
+  await click('Review steps');
+  assert.equal(model.cells[0].getSource(), '');
+  model.cells[0].setSource('my edit');
+  await click('Insert steps');
+  assert.match(find('dialog [role="status"]').textContent, /changed/);
+  assert.equal(model.cells[0].getSource(), 'my edit');
+  await click('Review later');
+  model.cells[0].setSource('');
+  await click('Review steps');
+  await click('Insert steps');
+  assert.deepEqual(requests, ['ask', 'review', 'ask', 'review']);
+  assert.equal(find('dialog [role="status"]')?.textContent, undefined);
+  assert.deepEqual(model.cells.map(c => c.getSource()), ['x = 2', 'print(x)']);
+  assert.ok(model.cells.every(c => c.execution_count === null));
+  assert.match(find('.cj-note').textContent, /Run on cell 1/);
 });
 
 test('save retries, current file navigation and script preview have separate effects', async t => {
@@ -260,7 +336,7 @@ test('cell view wires Play, checkboxes, Classic Jupyter and consent to the click
   await click('Split with AI…');
   assert.equal(document.querySelector('dialog select').options.length, 5);
   document.querySelector('dialog select').value = 'Debug';
-  await click('Send to chat');
+  await click('Send to Copilot for splitting');
   assert.match(sent[2].instruction, /assertions/);
   model.cells[1].setSource('b = 4');
   rows[1].querySelector('.cj-more').click();

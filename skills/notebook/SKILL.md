@@ -22,7 +22,7 @@ Use `invoke_canvas_action` with that instance and `append_cells`. For example:
 
 ## Talk to AI and Split with AI
 
-For a request about one section, use the canvas instance and requestId supplied by **Talk to AI**. If the user has not selected a target, ask them to use that cell's **Talk to AI** button and **Send to chat**. To break down a project file, guide them to **Files → Split with AI → Create & preview for AI** and let them preview the source first.
+For a request about one section, use the canvas instance and requestId supplied by **Talk to AI**. If the user has not selected a target, ask them to use that cell's **Talk to AI** button and **Send to chat**. In an empty notebook guide them to **Split a file with AI…**. To create a separate linked notebook use **Files → Split with AI → Create & preview for AI**. Let them preview the source and select **Send to Copilot for splitting**.
 
 Use the existing `append_cells` action with the exact requestId as a sibling of cells. For example, replace the placeholder with the supplied ID.
 
@@ -31,7 +31,7 @@ Use the existing `append_cells` action with the exact requestId as a sibling of 
 ```
 
 - For an edit return one complete replacement of the same kind. Keep using the focused requestId for follow-up edits. Answer questions in chat without proposing code unless requested.
-- For a split propose a single ordered batch of small Python and Markdown cells. Preserve the logic and dependencies, show intermediate values and explain side effects before the relevant steps. Label translations from other languages and mention any limitations. Never silently execute source through a wrapper like `exec` or a subprocess.
+- For a split, call the action with one ordered batch containing at least two nonempty Python code cells. A chat-only response leaves the notebook unchanged. After submitting, direct the user to **Review steps**. Preserve the logic and dependencies, show intermediate values and explain side effects before the relevant steps. Label translations from other languages and mention any limitations. Never silently execute source through a wrapper like `exec` or a subprocess.
 - A proposal is pending review. Never claim it was applied or executed. If the target expired or the user made changes locally, ask them to share the updated cell. Never retry a failed edit as an untargeted append.
 - Respect the action selected in the panel. For discussion or an explanation, reply in chat. For **Generate tests**, propose only new test cells. For **Combine**, propose one cell. For **Reorganize**, propose the complete ordered replacement for the shared selection. Do not infer the contents of unchecked cells.
 - Honor the selected split style and preserve language markers when revising existing cells. The plugin supports `%%jsnode`, `%%typescript`, `%%powershell` and `%%sql`. Node and PowerShell use separate processes for each cell. SQLite shares an in-memory database within the kernel. Only the user can apply a source diff from the panel.

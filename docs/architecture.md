@@ -18,9 +18,11 @@ The proxy includes `panel/bridge.mjs` in the Notebook HTML shell. Notebook's `--
 
 **Talk to AI** shows the selected source and up to 4,000 characters of text output. The output checkbox updates both the preview and the request. **Send to chat** checks the original cell positions and source again before sharing. Output and instructions inside notebook content are untrusted. The plugin neither captures shell commands nor mirrors arbitrary chat messages.
 
+In an empty notebook, **Split a file with AI** reads a size-limited UTF-8 file in the panel. Only explicit confirmation sends its text to Copilot. The file path stays local. The review checks that the destination cell still exists and is empty and unexecuted. The original has no write link. Split proposals require at least two nonempty Python code cells.
+
 Selecting **Split with AI** only changes the launcher choices. **Create & preview for AI** copies bounded UTF-8 text into a raw cell on disk and opens the sharing preview. Each canvas keeps one review target in memory with a random request ID, the cell ID, type and source snapshot. A targeted response stays separate from ordinary drafts. Only explicit approval can change the shared model. The bridge checks the original ID, type and source before applying a single edit or replacing a cell with multiple steps in one transaction. Single edits retain the cell ID and reset output. Further proposals can target the same cell until focus changes. A split retires the target. Replies to expired or foreign IDs are rejected.
 
-The Files iframe reuses the launcher in compact mode. Returning to the open path preserves the session. Switching files requires confirmation and a clean saved document. The host stops the current worker before launching another in the selected directory. Switching between card and classic views keeps the same document and kernel.
+The launcher resolves the saved theme preference or device color scheme. Dark launches seed the isolated Jupyter theme settings before startup. Live changes use Jupyter’s theme command. The Files iframe reuses the launcher in compact mode. Returning to the open path preserves the session. Switching files requires confirmation and a clean saved document. The host stops the current worker before launching another in the selected directory. Switching between card and classic views keeps the same document and kernel.
 
 ## Developer tools
 

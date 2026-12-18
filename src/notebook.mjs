@@ -152,6 +152,10 @@ export class Drafts {
     if (this.focus?.proposal) throw new Error('Review or dismiss the current suggestion first.');
     const purpose = action.purpose ?? 'edit';
     if (!['edit', 'tests', 'combine', 'reorganize', 'discuss'].includes(purpose)) throw new Error('Unknown request.');
+    if (split && (!source.trim() || source.includes('\0') || purpose !== 'edit' || action.selection)) {
+      throw new Error('Choose a nonempty text file or a cell containing code to split.');
+    }
+    if (action.fromFile && (!split || kind !== 'code')) throw new Error('Choose an empty code cell for the file split.');
     let selection;
     if (action.selection) {
       if (!Array.isArray(action.selection) || action.selection.length < 2 || action.selection.length > 30 ||
@@ -164,7 +168,8 @@ export class Drafts {
       }
       selection = action.selection.map(c => ({ cellId: c.cellId, kind: c.kind, source: c.source, output: c.output.slice(-4000) }));
     }
-    const focus = { requestId: randomUUID(), cellId, kind, source, split: Boolean(split), purpose, selection };
+    const focus = { requestId: randomUUID(), cellId, kind, source, split: Boolean(split), purpose, selection,
+      fromFile: Boolean(action.fromFile) };
     const previous = this.focus;
     this.focus = focus;
     try {
@@ -189,7 +194,9 @@ export class Drafts {
     if (!focus.split && focus.purpose === 'edit' && (cells.length !== 1 || (focus.kind !== 'raw' && cells[0].kind !== focus.kind))) {
       throw new Error('Return one replacement of the same cell type.');
     }
-    if (focus.split && !cells.some(c => c.kind === 'code')) throw new Error('Include runnable Python steps.');
+    if (focus.split && cells.filter(c => c.kind === 'code' && c.source.trim()).length < 2) {
+      throw new Error('Return at least two nonempty Python code cells in one proposal. Separate setup from the result.');
+    }
     focus.proposal = { id: randomUUID(), cells: proposal.pending };
   }
 
@@ -198,7 +205,7 @@ export class Drafts {
     if (!focus || requestId !== focus.requestId || focus.proposal?.id !== proposalId) {
       throw new Error('This suggestion is no longer current.');
     }
-    if (decision === 'end') this.focus = undefined;
+    if (decision === 'end' || (decision === 'dismiss' && focus.split && focus.proposal)) this.focus = undefined;
     else if (focus.proposal && ['apply', 'dismiss'].includes(decision)) {
       if (decision === 'apply') {
         if (focus.split || focus.kind === 'raw' || focus.purpose !== 'edit') this.focus = undefined;

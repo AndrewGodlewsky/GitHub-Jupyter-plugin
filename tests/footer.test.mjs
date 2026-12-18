@@ -62,17 +62,27 @@ test('repository, issue link, release history and launcher refresh match the ins
 });
 
 test('settings take effect immediately and persist for the next canvas without arbitrary fields', async t => {
-  const { find, click, directory, api, document } = await fixture(t, true);
+  const { find, click, directory, api, document, window, footer } = await fixture(t, true);
+  const themes = [];
+  window.jupyterapp = { commands: { hasCommand: () => true, execute: async (id, args) => themes.push([id, args.theme]) } };
+  document.body.dataset.jpThemeLight = 'true';
+  footer.connect({});
   click('Settings');
   find('select').value = '16';
+  document.querySelectorAll('select')[1].value = 'dark';
   for (const option of document.querySelectorAll('input')) option.checked = false;
   await click('Save settings', 'dialog');
   assert.equal(document.body.dataset.cjSize, '16');
   assert.ok(document.body.classList.contains('cj-hide-ask'));
-  const expected = { codeSize: '16', showAsk: false, includeOutput: false };
+  assert.deepEqual(themes, [['apputils:change-theme', 'JupyterLab Dark']]);
+  assert.equal(document.documentElement.style.colorScheme, 'dark');
+  const expected = { codeSize: '16', showAsk: false, includeOutput: false, theme: 'dark' };
   assert.deepEqual(await createSupport(directory).settings(), expected);
   await assert.rejects(api('command', { type: 'settings', settings: { ...expected, codeSize: 'secret' } }));
   assert.deepEqual(JSON.parse(await readFile(join(directory, 'settings.json'), 'utf8')), expected);
+  await assert.rejects(api('command', { type: 'settings', settings: { ...expected, theme: 'invalid' } }));
+  await writeFile(join(directory, 'settings.json'), JSON.stringify({ codeSize: '14', showAsk: true, includeOutput: false }));
+  assert.deepEqual(await createSupport(directory).settings(), { codeSize: '14', showAsk: true, includeOutput: false, theme: 'system' });
 });
 
 test('diagnostics stay bounded and exclude untrusted request values and error messages', async t => {

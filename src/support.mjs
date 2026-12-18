@@ -11,14 +11,15 @@ const releases = read('CHANGELOG.md').split(/^## /m).slice(1).map(entry => {
   return { version, date, summary: lines.join('\n').trim() };
 });
 export const info = { version, repository, releases };
-const defaults = { codeSize: 'default', showAsk: true, includeOutput: true };
+const defaults = { codeSize: 'default', showAsk: true, includeOutput: true, theme: 'system' };
 
 function validate(value) {
-  if (!['default', '14', '16', '18'].includes(value?.codeSize) ||
+  const theme = value?.theme ?? 'system';
+  if (!['system', 'dark', 'light'].includes(theme) || !['default', '14', '16', '18'].includes(value?.codeSize) ||
       typeof value.showAsk !== 'boolean' || typeof value.includeOutput !== 'boolean') {
     throw new Error('Invalid notebook settings.');
   }
-  return { codeSize: value.codeSize, showAsk: value.showAsk, includeOutput: value.includeOutput };
+  return { codeSize: value.codeSize, showAsk: value.showAsk, includeOutput: value.includeOutput, theme };
 }
 
 // Never collect request bodies, raw log lines, exceptions, file names or URLs.

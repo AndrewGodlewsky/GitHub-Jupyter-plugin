@@ -45,12 +45,14 @@ export function showShare(cell, split, api, options = {}) {
   try {
     snapshots = cells.map(item => ({ ...shareData(item), cellId: item.id, kind: item.cell_type }));
   } catch (error) { window.alert(error.message); return; }
+  const fromFile = options.fileSource !== undefined;
+  if (fromFile) snapshots[0].source = options.fileSource;
   const numbers = options.numbers ?? [];
   const dialog = document.createElement('dialog');
   dialog.className = 'cj-modal';
   const heading = document.createElement('h2');
   heading.textContent = (options.title ?? (split ? 'Split with AI' : 'Talk to AI')) +
-    (numbers[0] ? ' · ' + (numbers.length > 1 ? 'Cells ' : 'Cell ') + numbers.join(', ') : '');
+    (fromFile ? ' · ' + options.fileName : numbers[0] ? ' · ' + (numbers.length > 1 ? 'Cells ' : 'Cell ') + numbers.join(', ') : '');
   dialog.setAttribute('aria-label', heading.textContent);
   const help = document.createElement('p');
   const intent = {
@@ -102,12 +104,13 @@ export function showShare(cell, split, api, options = {}) {
   splitLabel.append('Split style ', mode);
   const describe = () => {
     splitLabel.hidden = !steps.checked;
-    help.textContent = (steps.checked ? splitModes[mode.value] + ' You can review the new Python steps before applying them.' :
+    send.textContent = steps.checked ? 'Send to Copilot for splitting' : 'Send to chat';
+    help.textContent = (steps.checked ? splitModes[mode.value] +
+      ' Send the preview to Copilot, then review the Python cells here. Nothing runs automatically.' :
       intent[options.purpose] ?? 'Send a message now, or leave it blank and continue in main chat. You review edits before they apply.') +
       (options.replacing ? ' Sending changes which cell your chat follows.' : '');
   };
   steps.onchange = mode.onchange = describe;
-  describe();
   const problem = document.createElement('p');
   problem.setAttribute('role', 'alert');
   const actions = document.createElement('div');
@@ -116,7 +119,7 @@ export function showShare(cell, split, api, options = {}) {
   cancel.textContent = 'Cancel';
   cancel.onclick = () => dialog.close();
   const send = document.createElement('button');
-  send.textContent = 'Send to chat';
+  describe();
   send.className = 'cj-primary';
   send.onclick = async () => {
     send.disabled = true;
@@ -124,19 +127,20 @@ export function showShare(cell, split, api, options = {}) {
     send.textContent = 'Sending…';
     dialog.oncancel = event => event.preventDefault();
     try {
-      if (options.isCurrent?.() === false || cells.some((c, i) => c.getSource() !== snapshots[i].source)) {
+      if (options.isCurrent?.() === false || cells.some((c, i) => c.getSource() !== (fromFile ? '' : snapshots[i].source))) {
         throw new Error('The selected cells changed. Close and preview them again.');
       }
+      if (steps.checked && !snapshots[0].source.trim()) throw new Error('This cell is empty. Paste code first or choose Split a file with AI.');
       const instruction = (steps.checked ? splitModes[mode.value] + '\n' : '') + message.value.trim();
       const included = payload();
       await api('command', { type: 'ask', ...included[0], purpose: options.purpose,
-        selection: cells.length > 1 ? included : undefined, instruction, split: steps.checked });
+        selection: cells.length > 1 ? included : undefined, instruction, split: steps.checked, fromFile });
       dialog.close();
-      options.sent?.();
+      options.sent?.(steps.checked);
     } catch (error) {
       problem.textContent = error.message;
       send.disabled = cancel.disabled = false;
-      send.textContent = 'Send to chat';
+      describe();
       dialog.oncancel = null;
     }
   };

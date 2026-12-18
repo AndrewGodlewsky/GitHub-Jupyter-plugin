@@ -61,7 +61,7 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     const name = 'Sales data α.ipynb';
     const folder = 'Data #1/reports';
     await mkdir(join(directory, folder), { recursive: true });
-    const { path } = await json(url + 'command', 'POST', { type: 'start', mode: 'new', name, folder });
+    const { path } = await json(url + 'command', 'POST', { type: 'start', mode: 'new', name, folder, dark: true });
     const page = await fetch(new URL(path, url));
     const html = await page.text();
     const config = JSON.parse(html.match(/id="jupyter-config-data"[^>]*>(.*?)<\/script>/s)[1]);
@@ -77,7 +77,8 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     assert.match(await (await fetch(url + 'bridge.mjs')).text(), /footer\.mjs/);
     const asset = html.match(/src="([^"]*\/main\.[^"]+\.js[^"]*)"/)[1];
     assert.ok((await (await fetch(new URL(asset, url))).text()).length > 1000);
-    assert.ok((await json(new URL(config.fullSettingsUrl, url))).settings.length > 0);
+    const settings = (await json(new URL(config.fullSettingsUrl, url))).settings;
+    assert.match(settings.find(entry => entry.id === '@jupyterlab/apputils-extension:themes').raw, /JupyterLab Dark/);
     const api = url + 'jupyter/api/';
     assert.deepEqual(await json(api + 'kernels'), []);
     const contents = api + 'contents/' + encodeURIComponent(name);
