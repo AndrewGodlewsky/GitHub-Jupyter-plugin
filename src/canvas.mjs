@@ -24,7 +24,7 @@ export async function registerCanvas({ createCanvas, joinSession }) {
   }
   const canvas = createCanvas({
     id: 'jupyter', displayName: 'Jupyter Notebook',
-    description: 'Draft Python and Markdown in editable cells. Only the user can run code in the local Jupyter kernel.',
+    description: 'Open Jupyter Notebook 7. Append drafts before or after the user chooses a notebook and selects Start Jupyter. Never execute cells.',
     inputSchema: object({ title: { type: 'string', maxLength: 120 } }),
     actions: [{
       name: 'append_cells',
@@ -36,7 +36,7 @@ export async function registerCanvas({ createCanvas, joinSession }) {
         check(ctx);
         const server = await instances.get(ctx.instanceId);
         if (!server) throw new Error('Open the Jupyter canvas first.');
-        const ids = server.book.append(ctx.input.cells);
+        const ids = server.drafts.append(ctx.input.cells);
         return { added: ids.length, executed: false };
       },
     }],

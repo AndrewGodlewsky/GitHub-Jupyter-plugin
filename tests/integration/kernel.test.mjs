@@ -1,58 +1,137 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { WebSocket } from 'ws';
 import { startServer } from '../../src/server.mjs';
-import { setTimeout as delay } from 'node:timers/promises';
-import { Kernel } from '../../src/kernel.mjs';
 
-test('live notebook runs only the reviewed selection, streams a chart, exports and resets', { timeout: 180000 }, async t => {
-  const server = await startServer({ directory: process.cwd() });
-  t.after(() => server.close());
-  const { book, url } = server;
-  book.append([
-    'import os\nprint(os.getcwd())\nvalues = [4, 9, 8]',
-    'raise AssertionError("should be skipped")',
-    'sum(values)',
-    'import matplotlib.pyplot as plt\nplt.plot(values)\nplt.show()',
-    '1 / 0',
-    'print("should not run")',
-  ].map(source => ({ kind: 'code', source })));
-  const post = async action => {
-    const response = await fetch(url + 'command', {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-notebook': '1' },
-      body: JSON.stringify(action),
-    });
-    assert.ok(response.ok, await response.text());
-    while (book.snapshot().busy) await delay(40);
-  };
-  const run = (...indices) => post({ type: 'run', cells: indices.map(i => {
-    const { id, source } = book.cells[i];
-    return { id, source };
-  }) });
-  await run(0, 2, 3, 4, 5);
-  const file = await (await fetch(url + 'download')).json();
-  const [setup, skipped, sum, plot, error, last] = file.cells;
-  assert.equal(setup.outputs[0].text.trim(), process.cwd());
-  assert.equal(skipped.execution_count, null);
-  assert.equal(sum.outputs[0].data['text/plain'], '21');
-  assert.match(plot.outputs.at(-1).data['image/png'], /^iVBOR/);
-  assert.equal(error.outputs[0].ename, 'ZeroDivisionError');
-  assert.equal(last.execution_count, null);
-  await post({ type: 'restart' });
-  await run(2);
-  assert.equal(book.cells[2].outputs[0].ename, 'NameError');
-});
-
-test('live interrupt stops Python and the same kernel remains usable', { timeout: 120000 }, async t => {
-  const kernel = new Kernel(process.cwd(), () => {});
-  t.after(() => kernel.close());
-  const outputs = [];
-  const result = await kernel.run('import time\nprint("started", flush=True)\nfor _ in range(300): time.sleep(0.05)', event => {
-    if (event.output) outputs.push(event.output);
-    if (event.output?.text?.includes('started')) kernel.interrupt();
+async function json(url, method = 'GET', data) {
+  const response = await fetch(url, {
+    method, headers: { 'content-type': 'application/json', 'x-notebook': '1', origin: new URL(url).origin },
+    body: JSON.stringify(data),
   });
-  assert.equal(result.failed, true);
-  assert.equal(outputs.at(-1).ename, 'KeyboardInterrupt');
-  const next = await kernel.run('2 + 2', () => {});
-  assert.equal(next.count, 2);
-  assert.equal(next.failed, false);
-});
+  assert.ok(response.ok, 'HTTP ' + response.status + ' during ' + method);
+  return response.status === 204 ? null : response.json();
+}
+
+async function execute(ws, code, onOutput = () => {}) {
+  const session = randomUUID();
+  const header = { msg_type: 'execute_request', msg_id: randomUUID(), session, username: 'test',
+    date: new Date().toISOString(), version: '5.3' };
+  const messages = [];
+  const done = Promise.withResolvers();
+  const listener = raw => {
+    const msg = JSON.parse(raw);
+    if (msg.parent_header?.msg_id !== header.msg_id) return;
+    messages.push(msg);
+    onOutput(msg);
+    if (msg.header.msg_type === 'status' && msg.content.execution_state === 'idle') done.resolve();
+  };
+  ws.on('message', listener);
+  const timer = setTimeout(() => done.reject(new Error('No idle reply from ipykernel')), 45000);
+  try {
+    ws.send(JSON.stringify({ header, parent_header: {}, metadata: {}, channel: 'shell',
+      content: { code, silent: false, store_history: true, allow_stdin: false, stop_on_error: true } }));
+    await done.promise;
+    return messages.map(m => m.content);
+  } finally {
+    clearTimeout(timer);
+    ws.off('message', listener);
+  }
+}
+
+test('official Notebook 7 assets, live WebSocket execution, rich output, interrupt and file persistence',
+  { timeout: 240000 }, async t => {
+    const directory = await mkdtemp(join(tmpdir(), 'notebook7-test-'));
+    const server = await startServer({ directory });
+    const { url, drafts } = server;
+    t.after(async () => {
+      await server.close();
+      await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+    });
+    const sources = ['values = [4, 9, 8]', 'raise RuntimeError("skipped")', 'sum(values)'];
+    drafts.append(sources.map(source => ({ kind: 'code', source })));
+    const name = 'Sales data α.ipynb';
+    const { path } = await json(url + 'command', 'POST', { type: 'start', mode: 'new', name });
+    const page = await fetch(new URL(path, url));
+    const html = await page.text();
+    const config = JSON.parse(html.match(/id="jupyter-config-data"[^>]*>(.*?)<\/script>/s)[1]);
+    assert.equal(config.appName, 'Jupyter Notebook');
+    assert.match(config.appVersion, /^7\./);
+    assert.equal(config.notebookPage, 'notebooks');
+    assert.equal(config.exposeAppInBrowser, true);
+    assert.equal(config.token, '');
+    assert.ok(config.federated_extensions.some(e => e.name === '@jupyter-widgets/jupyterlab-manager'));
+    assert.match(html, /bridge\.mjs/);
+    const asset = html.match(/src="([^"]*\/main\.[^"]+\.js[^"]*)"/)[1];
+    assert.ok((await (await fetch(new URL(asset, url))).text()).length > 1000);
+    assert.ok((await json(new URL(config.fullSettingsUrl, url))).settings.length > 0);
+    const api = url + 'jupyter/api/';
+    assert.deepEqual(await json(api + 'kernels'), []);
+    const contents = api + 'contents/' + encodeURIComponent(name);
+    const notebook = (await json(contents)).content;
+    assert.deepEqual(notebook.cells.map(c => c.execution_count), [null, null, null]);
+    assert.equal((await json(api + 'kernelspecs')).kernelspecs.python3.spec.display_name, 'Python 3 (Copilot)');
+    const session = await json(api + 'sessions', 'POST', {
+      path: name, name, type: 'notebook', kernel: { name: 'python3' },
+    });
+    const kernel = api + 'kernels/' + session.kernel.id;
+    const channels = kernel.replace('http:', 'ws:') + '/channels?session_id=' + randomUUID();
+    const bad = new WebSocket(channels, { origin: 'https://example.org' });
+    await once(bad, 'error');
+    const binary = new WebSocket(channels, ['v1.kernel.websocket.jupyter.org'], { origin: new URL(url).origin });
+    await once(binary, 'open');
+    assert.equal(binary.protocol, 'v1.kernel.websocket.jupyter.org');
+    binary.close();
+    await once(binary, 'close');
+    const ws = new WebSocket(channels, { origin: new URL(url).origin });
+    await once(ws, 'open');
+    await execute(ws, sources[0]);
+    const sum = await execute(ws, sources[2]);
+    const result = sum.find(m => m.data);
+    assert.equal(result.data['text/plain'], '21');
+    assert.equal(result.execution_count, 2);
+    const chart = await execute(ws, 'import matplotlib.pyplot as plt\nplt.plot(values)\nplt.show()');
+    assert.ok(chart.some(m => m.data?.['image/png']?.startsWith('iVBOR')));
+    const table = await execute(ws, 'import pandas as pd\npd.DataFrame({"x":values})');
+    assert.ok(table.some(m => m.data?.['text/html']?.includes('<table')));
+    const widget = await execute(ws, 'import ipywidgets as w\nw.IntSlider()');
+    assert.ok(widget.some(m => m.data?.['application/vnd.jupyter.widget-view+json']));
+    const failure = await execute(ws, '1/0');
+    assert.ok(failure.some(m => m.ename === 'ZeroDivisionError'));
+    let interrupt;
+    const stopped = await execute(ws, 'import time\nprint("started",flush=True)\nfor _ in range(300): time.sleep(0.05)', msg => {
+      if (msg.content?.text?.includes('started')) interrupt = json(kernel + '/interrupt', 'POST');
+    });
+    await interrupt;
+    assert.ok(stopped.some(m => m.ename === 'KeyboardInterrupt'));
+    notebook.cells[2].outputs = [{ output_type: 'execute_result', ...result }];
+    notebook.cells[2].execution_count = 2;
+    notebook.metadata.example = 'preserved';
+    await json(contents, 'PUT', { type: 'notebook', format: 'json', content: notebook });
+    const saved = JSON.parse(await readFile(join(directory, name), 'utf8'));
+    assert.equal(saved.metadata.example, 'preserved');
+    assert.equal(saved.cells[1].execution_count, null);
+    assert.equal([saved.cells[2].outputs[0].data['text/plain']].flat().join(''), '21');
+    ws.close();
+    await once(ws, 'close');
+    await json(api + 'sessions/' + session.id, 'DELETE');
+    assert.deepEqual(await json(api + 'kernels'), []);
+    await server.close();
+    const reopened = await startServer({ directory });
+    try {
+      await json(reopened.url + 'command', 'POST', { type: 'start', mode: 'open', name });
+      const next = reopened.url + 'jupyter/api/';
+      const restored = (await json(next + 'contents/' + encodeURIComponent(name))).content;
+      assert.equal(restored.cells[2].outputs[0].data['text/plain'], '21');
+      assert.equal(restored.metadata.example, 'preserved');
+      assert.deepEqual(await json(next + 'kernels'), []);
+      await json(next + 'kernels', 'POST', { name: 'python3' });
+    } finally {
+      await reopened.close();
+    }
+    await assert.rejects(fetch(reopened.url + 'state'));
+  });

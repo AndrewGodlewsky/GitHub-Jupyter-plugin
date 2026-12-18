@@ -1,20 +1,29 @@
-# Notebook lifecycle
+# Notebook 7 in Copilot Desktop
 
-The plugin registers a [canvas](https://docs.github.com/en/copilot/how-tos/github-copilot-app/working-with-canvas-extensions) through the host extension SDK. A session can own several canvas instances. Each instance has a private loopback server, an in-memory notebook and at most one active Python kernel. A second open for the same instance reuses the server. Closing it discards the in-memory document and shuts down Python.
+The plugin registers the `jupyter` [canvas](https://docs.github.com/en/copilot/how-tos/github-copilot-app/working-with-canvas-extensions). Each instance owns a Node loopback listener, a queue of drafts and, after the user selects **Start Jupyter**, its own [Notebook 7](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html) process. A repeated open of the same instance reuses it.
 
-## From a prompt to cells
+## Launch and storage
 
-1. The notebook skill asks the host to open the canvas. The agent calls `append_cells` with an array of Python or Markdown sources. The handler validates the full batch and creates new IDs. Its response only reports how many cells were added and that none ran.
-2. The server emits a revision number over server-sent events. The panel fetches the current snapshot, keeping unsaved textarea edits. Changes post to a capability-protected URL. A stale edit or run is rejected.
-3. The user runs a single cell or a checked set. The first run shows a local execution warning and the working directory. The server matches submitted source to its stored cells and iterates only those cells in document order. The batch stops on an error or interrupt.
-4. Node starts uv with a [locked standalone script](https://docs.astral.sh/uv/guides/scripts/) from the extension directory. The bridge launches the same environment's IPython kernel in the selected local working directory. A custom kernel spec avoids a project-selected interpreter. The kernel uses CurveZMQ. Python stdin is reserved for the bridge's JSON messages.
-5. The bridge correlates output by Jupyter parent message ID, streams display and error messages, and waits for idle and the shell reply. Each cell has a five-minute execution deadline and an approximate 2 MB output budget. Reset drops live variables and keeps results labeled as previous runs.
-6. Save downloads [nbformat 4.5](https://nbformat.readthedocs.io/en/latest/format_description.html). Open reconstructs only editable Python and Markdown sources, assigning new IDs. Ask sends a cell's source and the last 4,000 characters of plain output through the attached session on confirmation.
+1. The host supplies a local project folder through session metadata. If unavailable, use the plugin's scratch folder. The launcher's file list only includes regular top-level notebooks. Opening the canvas, choosing a file and appending drafts leave Python stopped.
+2. **Start Jupyter** launches the [locked uv script](https://docs.astral.sh/uv/guides/scripts/) in the extension directory. It initializes `JupyterNotebookApp` on an OS-assigned loopback port with the selected working folder as server root. The IPython kernel spec uses the locked interpreter and CurveZMQ. Temporary configuration, kernel connection files and settings are scoped to the instance.
+3. For a new notebook Node writes a fresh nbformat 4.5 file containing any initial drafts. Imports copy nbformat 4 JSON with metadata, outputs and attachments intact. Exclusive creation prevents overwrites. Opening a regular file in place leaves its contents unchanged until Jupyter saves. Python variables do not survive closing the canvas.
+4. The launcher navigates to Jupyter's own `/notebooks/` page through the private proxy. Jupyter owns the editor, autosave, checkpoints, code completion, kernel sessions, rich output, widgets and [notebook trust](https://jupyter-server.readthedocs.io/en/latest/operators/security.html). Running a cell uses Jupyter's normal execution path. A batch uses the native stop-on-error behavior. No agent action can issue a run.
+5. Closing the canvas closes the proxy and upgraded sockets. The worker watches its stdin for EOF and requests Jupyter's own shutdown, including kernel cleanup. The Node wrapper removes its temporary runtime folder. Saved files and checkpoints stay in the working folder.
+
+## Live Copilot integration
+
+The agent receives one action, `append_cells`. It submits an array of Python or Markdown sources and receives a count. The server assigns stable IDs and strips everything except source and kind. Limits are 200 pending cells and 50,000 characters per draft. Corrections append new cells. The plugin never returns notebook contents to the agent through this action.
+
+The proxy includes `panel/bridge.mjs` in the Notebook HTML shell. Notebook's `--expose-app-in-browser` option makes the application available as `window.jupyterapp`. The bridge waits for the restored panel and document, then polls for drafts for the active file. It inserts cells through the notebook's shared model, acknowledges their IDs and follows document renames. Retries skip IDs already in the model. Acknowledgement means inserted, not saved. Jupyter handles saving, so use its Save command before closing. An unopened queue is discarded on close.
+
+**Ask Copilot** shows the active source and up to 4,000 characters of text output. Only confirmation sends that preview to the attached session. Output and instructions inside notebook content are untrusted. The plugin neither captures shell commands nor mirrors arbitrary chat messages.
 
 ## Trust boundaries
 
-The random URL is a bearer capability. Keep preview URLs private. Requests require the loopback host, matching origin when present and a custom JSON header for writes. Do not add permissive CORS, arbitrary file routes or an agent execution endpoint. The canvas sends no telemetry. It renders only plain text, a small Markdown subset and PNG/JPEG data. Jupyter HTML, JavaScript, widgets and saved notebook output are ignored.
+The canvas URL contains a random bearer capability. Keep it private. The proxy verifies the host and path, rejects foreign origins and requires same-origin WebSocket upgrades. Launcher mutations require a custom header and JSON. The upstream [Jupyter token](https://jupyter-server.readthedocs.io/en/latest/operators/security.html) is supplied over stdin and injected in upstream authorization headers. The page configuration omits it. Jupyter cookies are not required. Only the Notebook shell has its frame policy adjusted for embedding and receives the bridge. Do not replace Jupyter's output sanitizers with direct HTML rendering.
 
-**The Python kernel is not a sandbox.** It runs as the current OS user. Even with a reduced environment, Python can read accessible files, make network calls, start processes and alter the computer. A confirmation is a review aid. Code from the agent, a file or another user deserves the same scrutiny. The plugin does not intercept other Copilot tools or terminal activity.
+Jupyter grants local file access and arbitrary code execution to the person controlling the canvas. It is not a sandbox. Use trusted projects and notebooks. No global Jupyter installation or external CDN is required. The server uses a temporary trust profile, so previously saved active output can require review on reopen.
 
-The SDK is a development dependency for testing and supplied by Desktop at runtime. User-scope installation copies only the runtime files and skill. CI runs the test suite on Windows, Linux and macOS. Actual rendering and downloads inside the Desktop host require a manual check.
+## Verification
+
+The integration fixture uses synthetic files, the actual Notebook HTML and settings API, an authenticated kernel session, WebSocket messages and the contents API. The bridge tests use Jupyter's shared model. These checks do not operate Desktop or verify browser rendering. Follow the [manual checklist](../README.md#desktop-smoke-test) after changes to the notebook package, page integration or host SDK.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0 — 2026-12-17
+
+Open the official Jupyter Notebook 7 editor inside Copilot Desktop. Use native keyboard shortcuts, completion, rich output and autosave, and receive Copilot drafts in your open notebook without running them.
+
 ## 0.1.1 — 2026-12-17
 
 The README now starts with direct Copilot Desktop installation links, manual marketplace steps and a quick check that Python can render a chart.

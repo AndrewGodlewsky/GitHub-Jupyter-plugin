@@ -3,82 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jupyter Notebook</title>
-  <link rel="icon" href="notebook.svg">
+  <title>Start Jupyter Notebook</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
-    <div class="identity">
-      <img src="notebook.svg" width="34" height="34" alt="">
-      <div class="title">
-        <input id="name" maxlength="120" aria-label="Notebook title" value="Untitled notebook">
-        <span id="kernel"><i></i> Python 3 <span id="status" role="status">Connecting</span></span>
-      </div>
-      <button id="open" title="Open a Python notebook" data-icon="folder">Open</button>
-      <input type="file" id="file" accept=".ipynb" hidden>
-      <button id="download" title="Download notebook with outputs" data-icon="download">Save .ipynb</button>
-    </div>
-  </header>
-  <nav aria-label="Notebook toolbar">
-    <div class="bar">
-      <button id="code" data-icon="plus">Code</button>
-      <button id="markdown" data-icon="plus">Text</button>
-      <span class="divider"></span>
-      <button id="run" class="primary" data-icon="play" disabled>Run selected</button>
-      <span class="spacer"></span>
-      <button id="stop" class="icon" title="Interrupt execution" aria-label="Interrupt execution" data-icon="stop" disabled></button>
-      <button id="restart" class="icon" title="Reset kernel and clear variables" aria-label="Reset kernel" data-icon="reset" disabled></button>
-    </div>
-  </nav>
   <main>
-    <div id="notice" role="status" hidden></div>
-    <section id="welcome" hidden>
-      <div class="illustration" aria-hidden="true">
-        <div><b>1</b><code>hours = [2, 5, 3, 8, 6]</code></div>
-        <div><b>2</b><code>plt.plot(hours)</code></div>
-        <svg viewBox="0 0 260 76" fill="none">
-          <path class="grid" d="M10 12h240M10 37h240M10 62h240"/>
-          <path class="fill" d="m12 60 59-24 59 16 59-40 59 16v40H12z"/>
-          <path class="line" d="m12 60 59-24 59 16 59-40 59 16"/>
-          <g><circle cx="12" cy="60" r="4"/><circle cx="71" cy="36" r="4"/><circle cx="130" cy="52" r="4"/><circle cx="189" cy="12" r="4"/><circle cx="248" cy="28" r="4"/></g>
-        </svg>
-      </div>
-      <h1>Run one idea at a time</h1>
-      <p>Ask Copilot to write Python here with <code>/notebook</code>. Review each cell, edit the code, then press play to see its output.</p>
-      <button class="primary" id="example" data-icon="plot">Try a plotting example</button>
-      <button id="blank" data-icon="plus">Start with code</button>
+    <header><img src="notebook.svg" width="42" height="42" alt=""><div><h1>Jupyter Notebook</h1><p>Notebook 7 · Python 3</p></div></header>
+    <section>
+      <label for="name" id="label">New notebook</label>
+      <form id="new">
+        <div class="filename"><input id="name" maxlength="110" required value="Untitled" autocomplete="off"><span>.ipynb</span></div>
+        <button type="submit" disabled>Start Jupyter</button>
+      </form>
+      <button type="button" class="secondary" id="reset" hidden>Use a new notebook instead</button>
+      <p id="drafts" role="status"></p>
     </section>
-    <section id="cells" aria-label="Notebook cells"></section>
-    <p id="hint" hidden>Shift + Enter runs a cell. Save before closing to keep your work.</p>
+    <section>
+      <div class="heading"><h2>Open a notebook</h2><button class="secondary" id="import" disabled>Import a copy</button></div>
+      <input type="file" id="file" accept=".ipynb" hidden>
+      <div id="files"></div>
+    </section>
+    <div id="progress" role="status" hidden><progress></progress><p>Starting Notebook 7… The first launch may download Python and packages with uv.</p></div>
+    <p id="error" role="alert"></p>
+    <footer>
+      <strong>Working folder</strong>
+      <p id="directory"></p>
+      <p>Start Jupyter launches a local server and Python kernel. Only open files you trust. Review cells before running them. Python can access files and the network.</p>
+    </footer>
   </main>
-  <footer>
-    <span id="summary"></span><span class="spacer"></span>
-    <span id="directory"></span>
-  </footer>
-  <dialog>
-    <form method="dialog">
-      <h2></h2><p></p><pre></pre>
-      <div><button value="cancel" autofocus>Cancel</button><button class="primary" id="confirm" value="yes">Continue</button></div>
-    </form>
-  </dialog>
-  <template id="cell">
-    <article>
-      <div class="cellbar">
-        <input type="checkbox">
-        <button class="play icon" data-icon="play" title="Run cell (Shift + Enter)"></button>
-        <span class="number"></span><span class="author"></span>
-        <span class="spacer"></span><span class="timing"></span>
-        <button class="ask" data-icon="spark" title="Share this cell and text output with Copilot">Ask</button>
-        <button class="toggle icon" data-icon="edit" title="Edit Markdown" aria-label="Edit Markdown"></button>
-        <button class="clear icon" data-icon="clear" title="Clear output" aria-label="Clear output"></button>
-        <button class="delete icon" data-icon="trash" title="Delete cell"></button>
-      </div>
-      <textarea spellcheck="false" autocapitalize="off" autocomplete="off" rows="1" maxlength="50000"></textarea>
-      <div class="prose"></div>
-      <div class="outputs" hidden></div>
-    </article>
-  </template>
 </body>
 </html>

@@ -19,9 +19,9 @@ The live tests start local Python processes and may download locked packages. `n
 
 - `plugin.json`, `.github/plugin/marketplace.json`, `com.github.copilot/extensions/jupyter/extension.mjs` control discovery and host startup.
 - `skills/notebook/SKILL.md` instructs the chat agent. Maintain the contract with `src/canvas.mjs` and its SDK test.
-- `src/server.mjs` owns the private HTTP surface. `src/notebook.mjs` owns cell validation, ordering, state transitions and nbformat conversion.
-- `src/kernel.mjs` launches the bridge. `src/kernel.py` manages Jupyter messages. After a dependency change run `uv lock --no-config --script src/kernel.py` and review the lock diff.
-- `panel/` is served directly. Keep it responsive at narrow canvas widths and use system dark/light colors. Tests in `tests/` use a simulated DOM and a real SDK declaration. `tests/integration/` exercises a real kernel.
+- `src/server.mjs` owns the private HTTP and WebSocket proxy. `src/notebook.mjs` validates drafts and creates files without overwriting existing work.
+- `src/kernel.mjs` launches `src/kernel.py`, which embeds the official Notebook 7 server. After a dependency change run `uv lock --no-config --script src/kernel.py` and review the lock diff.
+- `panel/` contains a responsive launcher and `bridge.mjs` for the live shared model. Leave editing, execution, rendering and autosave to Jupyter. Tests use a simulated DOM, the SDK and Jupyter document model. `tests/integration/` exercises the actual server and kernel.
 
 ## Invariants
 

@@ -20,7 +20,7 @@ assert.equal(marketplace.name, pkg.name);
 assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0);
 assert.ok(read('CHANGELOG.md').startsWith('# Changelog\n\n## ' + pkg.version + ' '));
 assert.ok(read('skills/notebook/SKILL.md').includes('append_cells'));
-for (const path of [plugin.extensions['com.github.copilot'].logo, 'panel/index.html', 'panel/style.css',
+for (const path of [plugin.extensions['com.github.copilot'].logo, 'panel/index.html', 'panel/style.css', 'panel/bridge.mjs',
   'com.github.copilot/extensions/jupyter/extension.mjs', 'AGENTS.md', 'src/kernel.py.lock']) {
   assert.ok(existsSync(path), 'Missing file ' + path);
 }

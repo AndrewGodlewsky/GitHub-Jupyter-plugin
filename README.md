@@ -2,7 +2,9 @@
 
 <img src="assets/notebook.svg" width="56" height="56" alt="Orange notebook with a play button">
 
-Ask Copilot to write Python in small, editable cells beside your chat. Review the code, skip steps you don't need, and see results directly beneath each cell. A local Jupyter kernel keeps variables alive between runs.
+Use the official [Jupyter Notebook 7](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html) editor beside your Copilot chat. Ask Copilot for small, editable cells, then decide which ones to run. Jupyter handles editing, completion, rich output, keyboard shortcuts, autosave and checkpoints.
+
+**Upgrading from 0.1.x?** Download any in-memory notebooks before closing the old canvas. Update the marketplace plugin to **0.2.0**, start a new session and use **Import a copy** for those files.
 
 ## Install in GitHub Copilot Desktop
 
@@ -33,13 +35,16 @@ If the links don't open the app, follow [GitHub's marketplace instructions](http
 
 ### Run your first cell
 
-Running Python requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Check with `uv --version` in a terminal. If it's missing on Windows, run the following in PowerShell, then fully quit and reopen Copilot Desktop.
+Starting Notebook 7 requires [uv](https://docs.astral.sh/uv/getting-started/installation/). Check with `uv --version` in a terminal. If it's missing on Windows, run the following in PowerShell, then fully quit and reopen Copilot Desktop.
 
 ```powershell
 winget install --id astral-sh.uv -e
 ```
 
-Open a blank notebook with `/notebook`, choose **Try a plotting example**, and review the code. Check the data and chart cells, leave the average unchecked, and select **Run selected**. Confirm **Run locally**. The first run may download Python and packages. You should see a line chart under the last cell and no output under the average.
+1. Enter `/notebook` in chat. In the canvas, review the working folder and choose a name, an existing notebook or **Import a copy**.
+2. Select **Start Jupyter**. The first launch may take a few minutes while uv downloads Python and locked packages. Jupyter opens the notebook and can start its kernel. No draft cells run automatically.
+3. In a blank code cell, type `sum([4, 9, 8])` and press **Shift+Enter**. You should see **21** and move to the next cell.
+4. Save with **Ctrl+S** or **Cmd+S**. Reopen the same file from the launcher's working folder in a new canvas.
 
 If the canvas is missing, check **Customize → Installed** and start a fresh session. If the canvas opens but Python won't start, verify that `uv --version` works in a new terminal and restart the app.
 
@@ -56,22 +61,21 @@ The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot
 
 | Action | What happens |
 | --- | --- |
-| Press play or Shift + Enter in a Python cell | Run only that cell. The number in brackets shows execution order. |
-| Check several cells and select **Run selected** | Run them from top to bottom, skipping unchecked cells and stopping on the first error. |
-| Choose **Code** or **Text** | Add Python or a note. Markdown supports headings, bullets, bold and inline code. Use the pencil or Shift + Enter to preview a note. |
-| Edit a cell | Clear its previous output. Already executed Python state stays in memory. Rerun dependent steps yourself. |
-| Select **Ask** | Confirm sharing that cell's source and up to 4,000 characters of text output with Copilot for help. Images stay local. |
-| Interrupt or reset | Interrupt the active cell and skip the rest of the batch. Reset stops the kernel and clears variables. The next run starts a new kernel. |
-| **Save .ipynb** | Download a standard Python notebook with source, execution counts and current outputs. **Save before closing.** The canvas holds work in memory. |
-| **Open** | Replace the notebook with code and Markdown from a Python nbformat 4 file. Saved outputs, metadata and attachments are discarded. Keep the original file. |
+| **Shift+Enter** / **Ctrl+Enter** | Run the selection and advance / run it in place. Use the **Run** menu for more options. |
+| **Esc**, then **A** or **B** | Enter command mode and insert a cell above or below. Press **Enter** to edit. |
+| **Tab** in the editor | Request completions with a connected kernel. |
+| **Ask Copilot** | Preview the active cell and up to 4,000 characters of plain output. Choose **Send to chat** to share. Images stay local. |
+| **Kernel** menu | Interrupt a calculation, restart the kernel or shut it down. |
+| **File** menu | Save, download or restore a checkpoint. Save before closing the canvas to keep recent changes. |
+| **Import a copy** | Copy a local nbformat 4 notebook into the working folder, retaining outputs, attachments and metadata. Name collisions get a numeric suffix. |
+
+Copilot drafts queue until you start Jupyter. Later drafts appear at the end of the active notebook without replacing unsaved edits. To work in another file, open another canvas instance. The launcher lists notebooks directly inside the working folder. For a file elsewhere, import a copy (up to 50 MB) or start a session in its folder. Opening an existing file edits it in place. An imported copy uses the new working folder for relative paths.
 
 ### Execution and privacy
 
-**Review code before running it.** Python runs with your OS permissions and can access files and the network. This is not a sandbox. Opening a canvas or receiving cells never starts Python. The first run asks for confirmation and shows the working folder. For a local project this comes from Copilot session metadata when available. Otherwise the plugin uses a scratch folder under `~/.copilot/plugin-data/copilot-jupyter`.
+**Only open trusted files and review code before running it.** Python runs with your OS permissions, including file and network access. Jupyter serves the working folder shown before launch. For a local project, Copilot supplies that folder when available. Otherwise the plugin uses `~/.copilot/plugin-data/copilot-jupyter/scratch` or the equivalent under `COPILOT_HOME`. Notebooks can contain sensitive output. Check them before sharing or committing.
 
-The first run may download Python and locked packages through uv. The environment includes IPython, NumPy, pandas and Matplotlib. It is separate from the project's Python environment. Use a static Matplotlib plot or a final expression for an inline result. The panel displays plain text, tracebacks, PNG and JPEG. Interactive input, widgets and HTML displays are unsupported.
-
-A notebook accepts up to 200 cells with 50,000 characters each. Imports are limited to 12 MB. A cell has a five-minute execution deadline and approximately 2 MB of captured output. On timeout the kernel resets. If an interrupt is delayed by a native operation, use **Reset kernel**.
+The locked Python environment includes IPython, NumPy, pandas, Matplotlib and ipywidgets. It is separate from the project's Python environment. Notebook 7 controls rendering and trust. Some rich outputs may require a trusted notebook or rerunning reviewed code. Closing the canvas stops its server and kernels. Saved files and checkpoints remain, while Python variables and temporary server settings do not.
 
 ## Development
 
@@ -92,11 +96,11 @@ npm test
 npm run test:kernel
 ```
 
-The checks cover manifest and release consistency, the Python lock, syntax, canvas registration with a simulated session, panel behavior in a simulated DOM, loopback access, installer safety and real Jupyter execution. See [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md) and [release notes](CHANGELOG.md).
+Tests use a simulated Copilot session, a simulated DOM, Jupyter's shared document model and a live Notebook 7 server with a Python kernel. See [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md) and [release notes](CHANGELOG.md).
 
 ### Desktop smoke test
 
-1. Install one copy, start a local project session and ask for the sample notebook. Confirm cells appear unexecuted. Edit one while asking Copilot to append a follow-up.
-2. In a blank canvas load the plotting example. Check the data and chart cells. Run them and confirm the average stays unexecuted and the chart appears inline.
-3. Reset and run the chart alone. Expect a missing-variable error. Use **Ask** with non-sensitive sample code and confirm the response appears in the same chat.
-4. Save the notebook, reopen it, verify that only sources return, then close the canvas. Check light and dark appearance and a narrow panel.
+1. Use the sales prompt above. Start Jupyter and confirm the native menus, toolbar and unexecuted cells appear. Edit a cell while asking Copilot to append another step.
+2. Check completion and Shift+Enter. Display a DataFrame, chart and `ipywidgets.IntSlider()`. Confirm skipped cells stay unexecuted.
+3. Choose **Ask Copilot** on non-sensitive sample code. Test both cancel and send. Confirm the response arrives in the same chat.
+4. Save, close and reopen the file. Check that outputs remain, the kernel starts fresh and the toolbar is usable at narrow canvas widths.

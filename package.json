@@ -1,6 +1,6 @@
 {
   "name": "copilot-jupyter",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "engines": {
@@ -14,7 +14,9 @@
     "test:kernel": "node --test tests/integration/*.test.mjs"
   },
   "devDependencies": {
+    "@jupyter/ydoc": "4.2.1",
     "@microsoft/copilot-sdk": "2.0.15",
-    "jsdom": "31.3.0"
+    "jsdom": "31.3.0",
+    "ws": "8.23.3"
   }
 }

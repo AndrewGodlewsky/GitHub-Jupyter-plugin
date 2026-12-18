@@ -4,7 +4,7 @@
   "plugins": [{
     "name": "copilot-jupyter",
     "source": "./",
-    "description": "Draft, edit and run Python cells in a Jupyter notebook inside Copilot Desktop.",
-    "version": "0.1.1"
+    "description": "Use Jupyter Notebook 7 inside Copilot Desktop with editable Copilot drafts and local Python.",
+    "version": "0.2.0"
   }]
 }

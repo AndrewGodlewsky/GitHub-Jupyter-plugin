@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "copilot-jupyter",
-  "version": "0.1.1",
-  "description": "Review Copilot's Python one cell at a time and run selected cells in a local Jupyter kernel.",
+  "version": "0.2.0",
+  "description": "Use Jupyter Notebook 7 inside Copilot Desktop. Review Copilot drafts, run cells and save real notebooks.",
   "repository": "https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin",
   "keywords": ["notebook", "python", "jupyter", "canvas"],
   "extensions": { "com.github.copilot": { "logo": "assets/notebook.svg" } }
