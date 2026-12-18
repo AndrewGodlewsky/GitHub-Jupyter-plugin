@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { YNotebook } from '@jupyter/ydoc';
+import { JSDOM } from 'jsdom';
+import { Drafts, openDocument } from '../src/notebook.mjs';
+import { startServer } from '../src/server.mjs';
+import { chatPrompt } from '../src/canvas.mjs';
+import { applyProposal, mountWorkspace, runSteps } from '../panel/workspace.mjs';
+import { showShare } from '../panel/bridge.mjs';
+
+const code = source => ({ kind: 'code', source });
+function notebook(t) {
+  const drafts = new Drafts();
+  drafts.append([code('a = 1'), code('b = 2'), code('a + b')]);
+  const model = YNotebook.create();
+  t.after(() => model.dispose());
+  model.insertCells(0, drafts.pending);
+  return model;
+}
+async function temp(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'copilot-cells-'));
+  t.after(() => rm(dir, { force: true, recursive: true }));
+  return dir;
+}
+
+test('Split with AI uses a raw local copy, waits for consent and routes one proposal to the right instance', async t => {
+  const directory = await temp(t);
+  const source = 'walkthrough.js';
+  const text = 'const x = 4;\nconsole.log(x * 2)';
+  await writeFile(join(directory, source), text);
+  const prompts = [];
+  const server = await startServer({ directory, launch: async () => ({ close() {} }),
+    send: (data, focus) => prompts.push(chatPrompt('demo', data, focus)) });
+  t.after(() => server.close());
+  const post = action => fetch(server.url + 'command', { method: 'POST', body: JSON.stringify(action),
+    headers: { 'content-type': 'application/json', 'x-notebook': '1' } });
+  const poll = async () => (await fetch(server.url + 'drafts')).json();
+  assert.ok((await post({ type: 'start', mode: 'split', name: 'Steps', source })).ok);
+  const initial = await poll();
+  const { cells } = JSON.parse(await readFile(join(directory, initial.path), 'utf8'));
+  assert.equal(cells[0].cell_type, 'raw');
+  assert.equal(cells[0].source, text);
+  assert.equal(cells[0].id, initial.splitId);
+  assert.deepEqual(prompts, []);
+  assert.ok((await post({ type: 'previewed', cellId: initial.splitId })).ok);
+  assert.equal((await poll()).splitId, undefined);
+  assert.ok((await post({ type: 'ask', cellId: cells[0].id, kind: 'raw', source: text, output: '',
+    split: true, instruction: 'Explain multiplication' })).ok);
+  const { requestId } = (await poll()).focus;
+  assert.ok(prompts[0].includes(requestId));
+  assert.match(prompts[0], /Explain multiplication/);
+  assert.match(prompts[0], /Split this source/);
+  assert.throws(() => new Drafts().propose(requestId, [code('bad')]), /expired/);
+  assert.throws(() => server.drafts.propose(requestId, [{ kind: 'markdown', source: 'oops' }]), /Python/);
+  server.drafts.propose(requestId, [code('x = 4'), code('x * 2')]);
+  const { focus } = await poll();
+  assert.deepEqual((await poll()).cells, []);
+  assert.equal((await post({ type: 'leave', path: initial.path })).status, 400);
+  assert.equal((await post({ type: 'review', requestId, decision: 'apply', proposalId: 'other' })).status, 400);
+  const model = notebook(t);
+  model.insertCells(1, cells);
+  applyProposal(model, focus);
+  assert.deepEqual(model.cells.map(c => c.getSource()), ['a = 1', 'x = 4', 'x * 2', 'b = 2', 'a + b']);
+  assert.ok(model.cells.every(c => c.execution_count === null));
+  assert.throws(() => applyProposal(model, focus), /changed/);
+  assert.ok((await post({ type: 'review', requestId, decision: 'apply', proposalId: focus.proposal.id })).ok);
+  assert.equal((await poll()).focus, undefined);
+  assert.throws(() => server.drafts.propose(requestId, [code('late')]), /expired/);
+  assert.equal(await readFile(join(directory, source), 'utf8'), text);
+  assert.doesNotMatch((await (await fetch(server.url + 'logs')).json()).logs, /walkthrough|Explain multiplication|console\.log/);
+  assert.ok((await post({ type: 'leave', path: initial.path })).ok);
+  assert.ok((await post({ type: 'start', mode: 'example', name: 'Example' })).ok);
+  const example = JSON.parse(await readFile(join(directory, 'Example.ipynb'), 'utf8'));
+  assert.equal(example.cells.filter(c => c.execution_count === null).length, 3);
+});
+
+test('invalid split sources fail without creating a notebook', async t => {
+  const dir = await temp(t);
+  for (const content of [' ', 'a\0b', Buffer.from([0xff]), 'x'.repeat(50001)]) {
+    await writeFile(join(dir, 'source'), content);
+    await assert.rejects(openDocument(dir, { mode: 'split', name: 'Test', source: 'source' }, new Drafts()), /UTF-8/);
+    await assert.rejects(readFile(join(dir, 'Test.ipynb')), { code: 'ENOENT' });
+  }
+});
+
+test('cell edits retain identity and protect concurrent changes, stale requests and existing outputs', async t => {
+  const model = notebook(t);
+  const cell = model.cells[1];
+  cell.setOutputs([{ output_type: 'stream', name: 'stdout', text: '2' }]);
+  cell.execution_count = 3;
+  const drafts = new Drafts();
+  const share = () => drafts.share({ cellId: cell.id, kind: 'code', source: cell.getSource() }, () => {});
+  await share();
+  const { requestId } = drafts.focus;
+  assert.throws(() => drafts.propose(requestId, [code('a'), code('b')]), /one replacement/);
+  drafts.propose(requestId, [code('b = 4')]);
+  assert.throws(() => drafts.propose(requestId, [code('b = 3')]), /waiting/);
+  cell.setSource('b = 5');
+  assert.throws(() => applyProposal(model, drafts.focus), /changed/);
+  assert.equal(cell.execution_count, 3);
+  drafts.review({ requestId, proposalId: drafts.focus.proposal.id, decision: 'dismiss' });
+  await share();
+  assert.throws(() => drafts.propose(requestId, [code('late')]), /expired/);
+  const id = drafts.focus.requestId;
+  drafts.propose(id, [code('b = 6')]);
+  applyProposal(model, drafts.focus);
+  drafts.review({ requestId: id, proposalId: drafts.focus.proposal.id, decision: 'apply' });
+  assert.equal(model.cells[1], cell);
+  assert.equal(cell.execution_count, null);
+  assert.deepEqual(cell.getOutputs(), []);
+  drafts.propose(id, [code('b = 7')]);
+  applyProposal(model, drafts.focus);
+  assert.deepEqual(model.cells.map(c => c.getSource()), ['a = 1', 'b = 7', 'a + b']);
+});
+
+function content(model) {
+  return {
+    model: { sharedModel: model, cells: {} }, widgets: model.cells.map(sharedModel => ({ model: { sharedModel } })),
+    deselectAll() {}, get activeCell() { return this.widgets[this.activeCellIndex]; },
+  };
+}
+
+test('selected steps run in order, skip unchecked cells, stop on errors and protect edited steps', async t => {
+  const model = notebook(t);
+  const book = content(model);
+  const calls = [];
+  const commands = { execute: async name => {
+    assert.equal(name, 'notebook:run-cell');
+    calls.push(book.activeCellIndex);
+    return true;
+  } };
+  const [a, b, c] = model.cells.map(cell => cell.id);
+  await runSteps(book, commands, new Set([c, a]));
+  assert.deepEqual(calls, [0, 2]);
+  let runs = 0;
+  await runSteps(book, { execute() { runs++; return false; } }, new Set([a, b]));
+  assert.equal(runs, 1);
+  await assert.rejects(runSteps(book, { execute() { model.cells[1].setSource('new'); return true; } },
+    new Set([a, b])), /changed/);
+});
+
+test('cell view wires Play, checkboxes, Classic Jupyter and consent to the clicked cell', async t => {
+  const dom = new JSDOM('<body></body>');
+  const { window } = dom;
+  globalThis.document = window.document;
+  globalThis.window = window;
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.remove(); };
+  let ui;
+  t.after(() => { ui?.dispose(); window.close(); delete globalThis.document; delete globalThis.window; delete globalThis.ResizeObserver; });
+  const model = notebook(t);
+  const book = content(model);
+  for (const w of book.widgets) {
+    w.node = document.createElement('article');
+    document.body.append(w.node);
+  }
+  const ran = [], sent = [];
+  const app = { shell: {}, commands: { execute: async () => { ran.push(book.activeCellIndex); return true; } } };
+  const api = async (_, action) => sent.push(action);
+  const panel = { content: book, context: { path: 'Demo.ipynb', model: {} }, sessionContext: {}, toolbar: {} };
+  ui = mountWorkspace(panel, app, api, (cell, split) => showShare(cell, split, api));
+  ui.sync({ canAsk: true });
+  const rows = document.querySelectorAll('.cj-cellbar');
+  assert.equal(rows.length, 3);
+  rows[1].querySelector('.cj-play').click();
+  await new Promise(resolve => setImmediate(resolve));
+  rows[2].querySelector('input').click();
+  rows[0].querySelector('input').click();
+  document.querySelector('.cj-tools .cj-primary').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(ran, [1, 0, 2]);
+  rows[1].querySelector('.cj-talk').click();
+  assert.equal(document.querySelector('dialog pre').textContent, 'b = 2');
+  assert.equal(sent.length, 0);
+  document.querySelector('dialog textarea').value = 'Improve this';
+  await document.querySelector('dialog .cj-primary').onclick();
+  assert.equal(sent[0].cellId, model.cells[1].id);
+  assert.equal(sent[0].instruction, 'Improve this');
+  document.querySelector('.cj-identity button:last-child').click();
+  assert.ok(!document.body.classList.contains('cj-cards'));
+  assert.equal(ran.length, 3);
+});

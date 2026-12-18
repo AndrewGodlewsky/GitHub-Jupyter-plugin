@@ -24,7 +24,7 @@ assert.equal(info.releases[0].version, pkg.version);
 assert.ok(info.releases.every(note => note.date && note.summary));
 assert.ok(read('skills/notebook/SKILL.md').includes('append_cells'));
 for (const path of [plugin.extensions['com.github.copilot'].logo, 'panel/index.html', 'panel/style.css', 'panel/bridge.mjs', 'panel/footer.mjs', 'panel/footer.css',
-  'com.github.copilot/extensions/jupyter/extension.mjs', 'AGENTS.md', 'src/kernel.py.lock']) {
+  'panel/workspace.mjs', 'panel/workspace.css', 'com.github.copilot/extensions/jupyter/extension.mjs', 'AGENTS.md', 'src/kernel.py.lock']) {
   assert.ok(existsSync(path), 'Missing file ' + path);
 }
 for (const dir of ['com.github.copilot', 'src', 'panel', 'tests', 'scripts']) {

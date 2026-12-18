@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "copilot-jupyter",
-  "version": "0.4.0",
-  "description": "Use Jupyter Notebook 7 inside Copilot Desktop. Review Copilot drafts, run cells and save real notebooks.",
+  "version": "0.5.0",
+  "description": "Split files into Python steps with Copilot, chat about individual cells and run selected code in Jupyter Notebook 7.",
   "repository": "https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin",
   "keywords": ["notebook", "python", "jupyter", "canvas"],
   "extensions": { "com.github.copilot": { "logo": "assets/notebook.svg" } }

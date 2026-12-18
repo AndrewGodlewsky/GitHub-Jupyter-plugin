@@ -88,7 +88,7 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
       dialog.append(line);
       return control;
     }
-    const showAsk = toggle('Show Ask Copilot in the toolbar', settings.showAsk);
+    const showAsk = toggle('Show Talk to AI on cells and in the toolbar', settings.showAsk);
     const includeOutput = toggle('Include text output in the sharing preview', settings.includeOutput);
     const status = el('p', 'Applies here and to future notebooks on this computer.');
     status.setAttribute('role', 'status');
@@ -235,4 +235,4 @@ export function mountFooter(doc, api = request, navigate = path => doc.defaultVi
     connect(value) { panel = value; record('connected'); } };
 }
 
-export const footer = typeof document === 'undefined' ? null : mountFooter(document);
+export const footer = typeof document === 'undefined' || window.frameElement?.id === 'cj-project' ? null : mountFooter(document);

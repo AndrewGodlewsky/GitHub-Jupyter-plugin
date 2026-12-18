@@ -58,19 +58,29 @@ async function regularFile(directory, name) {
   return path;
 }
 
-async function starterCells(directory, source) {
+async function starterCells(directory, source, splitId) {
   const path = await regularFile(directory, source);
   const extension = extname(source).toLowerCase();
   const code = text => ({ id: randomUUID(), cell_type: 'code', metadata: {}, source: text, outputs: [], execution_count: null });
-  if (extension === '.py') {
+  if (extension === '.py' || splitId) {
     const handle = await open(path, 'r');
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > 2_000_000) throw new Error('Choose a Python script under 2 MB.');
+      if (!stat.isFile() || stat.size > (splitId ? 200_000 : 2_000_000)) {
+        throw new Error(splitId ? 'Split a UTF-8 text file up to 50,000 characters.' : 'Choose a Python script under 2 MB.');
+      }
       let text;
       try { text = new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile()); }
-      catch { throw new Error('Choose a UTF-8 Python script.'); }
-      const blocks = text.replace(/\r\n?/g, '\n').split(/^#[ \t]*%%[^\n]*(?:\n|$)/m).filter(block => block.trim());
+      catch { throw new Error('Choose a UTF-8 text file.'); }
+      text = text.replace(/\r\n?/g, '\n');
+      if (splitId) {
+        if (text.includes('\0') || !text.trim() || text.length > 50000) {
+          throw new Error('Split a nonempty UTF-8 text file up to 50,000 characters.');
+        }
+        // Raw source cannot run, even if the user selects Run All before reviewing the split.
+        return [{ id: splitId, cell_type: 'raw', metadata: {}, source: text }];
+      }
+      const blocks = text.split(/^#[ \t]*%%[^\n]*(?:\n|$)/m).filter(block => block.trim());
       return blocks.length ? blocks.map(code) : [code('')];
     } finally { await handle.close(); }
   }
@@ -89,6 +99,7 @@ async function starterCells(directory, source) {
 
 export class Drafts {
   #cells = [];
+  focus;
   get pending() { return [...this.#cells]; }
   append(items) {
     if (!Array.isArray(items) || !items.length || items.length + this.#cells.length > 200) {
@@ -109,6 +120,54 @@ export class Drafts {
     const delivered = new Set(ids);
     this.#cells = this.#cells.filter(cell => !delivered.has(cell.id));
   }
+
+  async share(action, send) {
+    const { cellId, source, kind, split, instruction = '', output = '' } = action;
+    if (typeof cellId !== 'string' || !cellId || cellId.length > 128 ||
+        !['code', 'markdown', 'raw'].includes(kind) || typeof source !== 'string' || source.length > 50000 ||
+        typeof instruction !== 'string' || instruction.length > 2000 || typeof output !== 'string') {
+      throw new Error('Choose a cell up to 50,000 characters and a message up to 2,000 characters.');
+    }
+    if (this.focus?.proposal) throw new Error('Review or dismiss the current suggestion first.');
+    const focus = { requestId: randomUUID(), cellId, kind, source, split: Boolean(split) };
+    const previous = this.focus;
+    this.focus = focus;
+    try {
+      await send(JSON.stringify({ kind, source, output: output.slice(-4000) }),
+        { requestId: focus.requestId, split: focus.split, instruction });
+    } catch {
+      if (this.focus === focus) this.focus = previous;
+      throw new Error('Could not send to Copilot.');
+    }
+  }
+
+  propose(requestId, cells) {
+    const focus = this.focus;
+    if (!focus || focus.requestId !== requestId) throw new Error('That chat target has expired. Choose Talk to AI again.');
+    if (focus.proposal) throw new Error('A suggestion is waiting for review.');
+    const proposal = new Drafts();
+    proposal.append(cells);
+    if (!focus.split && (cells.length !== 1 || (focus.kind !== 'raw' && cells[0].kind !== focus.kind))) {
+      throw new Error('Return one replacement of the same cell type.');
+    }
+    if (focus.split && !cells.some(c => c.kind === 'code')) throw new Error('Include runnable Python steps.');
+    focus.proposal = { id: randomUUID(), cells: proposal.pending };
+  }
+
+  review({ requestId, proposalId, decision }) {
+    const focus = this.focus;
+    if (!focus || requestId !== focus.requestId || focus.proposal?.id !== proposalId) {
+      throw new Error('This suggestion is no longer current.');
+    }
+    if (decision === 'end') this.focus = undefined;
+    else if (focus.proposal && ['apply', 'dismiss'].includes(decision)) {
+      if (decision === 'apply') {
+        if (focus.split || focus.kind === 'raw') this.focus = undefined;
+        else focus.source = focus.proposal.cells[0].source;
+      }
+      delete focus.proposal;
+    } else throw new Error('Choose an action for the current suggestion.');
+  }
 }
 
 // Only the launcher's explicit user action can create a file. Once opened,
@@ -119,10 +178,22 @@ export async function openDocument(directory, action, drafts) {
     await regularFile(directory, name);
     return name;
   }
-  const starter = action.mode === 'file' ? await starterCells(directory, action.source) : [];
-  const initial = ['new', 'file'].includes(action.mode) ? drafts.pending : [];
+  const starter = ['file', 'split'].includes(action.mode)
+    ? await starterCells(directory, action.source, action.mode === 'split' ? action.splitId ?? randomUUID() : undefined) : [];
+  if (action.mode === 'example') {
+    const example = new Drafts();
+    example.append([
+      { kind: 'markdown', source: '## A week in focus\nRun the first Python cell to define the hours. Skip the average if you only want the chart.' },
+      { kind: 'code', source: 'hours = [2, 5, 3, 8, 6]\nhours' },
+      { kind: 'code', source: 'print(f"Daily average: {sum(hours) / len(hours):.1f} hours")' },
+      { kind: 'code', source: 'import matplotlib.pyplot as plt\nplt.plot(hours, "o-", color="#db5825")\nplt.ylabel("Focus hours")\nplt.show()' },
+    ]);
+    starter.push(...example.pending);
+  }
+  const fresh = ['new', 'file', 'split', 'example'].includes(action.mode);
+  const initial = fresh ? drafts.pending : [];
   let document;
-  if (action.mode === 'new' || action.mode === 'file') {
+  if (fresh) {
     document = { nbformat: 4, nbformat_minor: 5,
       metadata: { kernelspec: { name: 'python3', language: 'python', display_name: 'Python 3 (Copilot)' } },
       cells: [...starter, ...initial] };

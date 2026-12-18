@@ -1,4 +1,5 @@
 import { footer } from './footer.mjs';
+import { mountWorkspace } from './workspace.mjs';
 
 // This module runs inside Notebook 7. Use the shared document so Jupyter
 // handles undo, selection, collaborative changes, rendering and autosave.
@@ -29,31 +30,50 @@ async function request(route, action) {
   return data;
 }
 
-function showShare(panel) {
-  const cell = panel.content.activeCell?.model.sharedModel;
+export function showShare(cell, split, api) {
   if (!cell) return;
   let data;
   try { data = shareData(cell, footer?.settings.includeOutput); } catch (error) { window.alert(error.message); return; }
   const dialog = document.createElement('dialog');
-  const heading = document.createElement('strong');
-  heading.textContent = data.output ? 'Send this cell and text output to Copilot?' : 'Send this cell to Copilot?';
+  dialog.className = 'cj-modal';
+  const heading = document.createElement('h2');
+  heading.textContent = split ? 'Split with AI' : 'Talk to AI';
+  dialog.setAttribute('aria-label', heading.textContent);
+  const help = document.createElement('p');
+  help.textContent = 'Send the preview below to your main Copilot chat. This focuses the conversation on this cell. You review each proposed change.';
   const preview = document.createElement('pre');
-  preview.style.cssText = 'max-height:45vh;max-width:75vw;overflow:auto;white-space:pre-wrap';
   preview.textContent = data.source + (data.output ? '\n\nOutput\n' + data.output : '');
+  const message = document.createElement('textarea');
+  message.maxLength = 2000;
+  message.rows = 3;
+  message.placeholder = 'Optional message, or continue in main chat…';
+  message.setAttribute('aria-label', 'Message to Copilot');
+  const option = document.createElement('label');
+  const steps = document.createElement('input');
+  steps.type = 'checkbox';
+  steps.checked = split;
+  steps.disabled = cell.cell_type === 'raw';
+  option.append(steps, ' Split into small runnable Python steps');
+  const actions = document.createElement('div');
+  actions.className = 'cj-actions';
   const cancel = document.createElement('button');
   cancel.textContent = 'Cancel';
   cancel.onclick = () => dialog.close();
   const send = document.createElement('button');
   send.textContent = 'Send to chat';
+  send.className = 'cj-primary';
   send.onclick = async () => {
     send.disabled = true;
     try {
-      await request('command', { type: 'ask', ...data });
+      if (cell.getSource() !== data.source) throw new Error('Cell changed. Close and preview it again.');
+      await api('command', { type: 'ask', cellId: cell.id, kind: cell.cell_type, ...data,
+        instruction: message.value.trim(), split: steps.checked });
       dialog.close();
-    } catch { heading.textContent = 'Could not send this cell. Check the Copilot session.'; send.disabled = false; }
+    } catch (error) { help.textContent = error.message; send.disabled = false; }
   };
   dialog.onclose = () => dialog.remove();
-  dialog.append(heading, preview, cancel, send);
+  actions.append(cancel, send);
+  dialog.append(heading, help, preview, option, message, actions);
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -63,22 +83,36 @@ export async function attach(panel, api = request) {
   await footer?.ready;
   const model = panel.content.model.sharedModel;
   const button = document.createElement('button');
-  button.textContent = 'Ask Copilot';
+  button.textContent = 'Talk to AI';
   button.id = 'cj-ask';
   button.className = 'jp-ToolbarButtonComponent';
   button.title = 'Preview the active cell and text output before sending to Copilot';
-  button.onclick = () => showShare(panel);
+  const share = (cell, split = false) => showShare(cell, split || cell?.cell_type === 'raw', api);
+  button.onclick = () => share(panel.content.activeCell?.model.sharedModel);
   button.hidden = true;
   panel.toolbar.node.append(button);
   footer?.connect(panel);
+  const workspace = globalThis.window?.jupyterapp && mountWorkspace(panel, window.jupyterapp, api, share);
+  let prompted;
   let timer, offline = false;
   const poll = async () => {
     if (panel.isDisposed) return;
     try {
-      const { cells, canAsk, path } = await api('drafts');
-      if (panel.isDisposed || path !== panel.context.path) return;
+      if (workspace?.leaving) return;
+      const data = await api('drafts');
+      const { cells, canAsk, path, splitId } = data;
+      if (panel.isDisposed || workspace?.leaving || path !== panel.context.path) return;
       if (offline) { footer?.record('recovered'); offline = false; }
       button.hidden = !canAsk;
+      workspace?.sync(data);
+      if (canAsk && splitId && prompted !== splitId) {
+        const cell = model.cells.find(c => c.id === splitId);
+        if (cell) {
+          prompted = splitId;
+          share(cell, true);
+          await api('command', { type: 'previewed', cellId: splitId });
+        }
+      }
       if (cells.length) {
         const ids = appendDrafts(model, cells);
         await api('command', { type: 'ack', ids });
@@ -94,7 +128,7 @@ export async function attach(panel, api = request) {
   panel.context.pathChanged.connect((_, path) => {
     api('command', { type: 'rename', path }).catch(() => {});
   });
-  panel.disposed.connect(() => { clearTimeout(timer); button.remove(); });
+  panel.disposed.connect(() => { clearTimeout(timer); workspace?.dispose(); button.remove(); });
   await poll();
 }
 

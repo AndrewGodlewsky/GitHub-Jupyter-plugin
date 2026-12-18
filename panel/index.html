@@ -29,6 +29,21 @@
     <div class="workspace">
       <section>
         <header><img src="notebook.svg" width="42" height="42" alt=""><div><h1>Jupyter Notebook</h1><p>Notebook 7 · Python 3</p></div></header>
+        <div id="welcome">
+          <div class="illustration" aria-hidden="true">
+            <div><b>1</b><code>hours = [2, 5, 3, 8, 6]</code></div>
+            <div><b>2</b><code>plt.plot(hours)</code></div>
+            <svg viewBox="0 0 260 76">
+              <path class="grid" d="M2 12H258M2 37H258M2 62H258"/>
+              <path class="fill" d="M6 58 68 34 130 50 192 10 254 26V72H6Z"/>
+              <path fill="none" d="M6 58 68 34 130 50 192 10 254 26"/>
+              <circle cx="6" cy="58" r="4"/><circle cx="68" cy="34" r="4"/><circle cx="130" cy="50" r="4"/><circle cx="192" cy="10" r="4"/><circle cx="254" cy="26" r="4"/>
+            </svg>
+          </div>
+          <h2>Run one idea at a time</h2>
+          <p>Choose a file or ask Copilot to draft cells. Review each step, then press play to see its output.</p>
+          <button id="example" class="secondary" disabled>Try a plotting example</button>
+        </div>
         <p id="selection" hidden></p>
         <label for="name" id="label">New notebook</label>
         <form id="new">
@@ -37,10 +52,12 @@
         </form>
         <p id="hint">Choose a file to work with it, or start a blank notebook here.</p>
         <div class="actions">
+          <button type="button" class="secondary" id="split" hidden>Split with AI…</button>
           <button type="button" class="secondary" id="reset" hidden>New notebook</button>
           <button class="secondary" id="import" disabled>Import a copy</button>
           <input type="file" id="file" accept=".ipynb" hidden>
         </div>
+        <p id="split-hint" hidden>Split with AI copies a UTF-8 file of up to 50,000 characters into a raw notebook cell. Review the copy before sending it to chat.</p>
         <p id="drafts" role="status"></p>
         <div id="progress" role="status" hidden><progress></progress><p>Starting Notebook 7… The first launch may download Python and packages with uv.</p></div>
         <p id="error" role="alert"></p>

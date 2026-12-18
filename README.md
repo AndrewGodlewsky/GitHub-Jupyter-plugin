@@ -2,7 +2,7 @@
 
 <img src="assets/notebook.svg" width="56" height="56" alt="Orange notebook with a play button">
 
-Use the official [Jupyter Notebook 7](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html) editor beside your Copilot chat. Ask Copilot for small, editable cells, then decide which ones to run. Jupyter handles editing, completion, rich output, keyboard shortcuts, autosave and checkpoints.
+Run one idea at a time beside your Copilot chat. Press play on a single card or check several and choose **Run selected**. The cards use [Jupyter Notebook 7](https://jupyter-notebook.readthedocs.io/en/stable/notebook.html) for editing, completion, widgets, output and autosave. **Classic Jupyter** shows the full native menus and toolbar for the same live notebook.
 
 **Upgrading from 0.1.x?** Download any in-memory notebooks before closing the old canvas. Update the marketplace plugin, start a new session and use **Import a copy** for those files.
 
@@ -57,6 +57,23 @@ Put the data, totals and chart in separate cells. Leave them for me to run.
 
 The plugin adds a **Jupyter Notebook** canvas and a **/notebook** skill. Copilot can append cells to that canvas. It does not capture arbitrary terminal commands, file edits or other chat responses.
 
+### Break a file into runnable steps
+
+1. Open `/notebook` in a local Copilot session. Pick a script or text file in **Files** and select **Split with AI…**. This starts Jupyter and saves a new notebook beside the original. The first cell holds a non-executable copy of the source.
+2. Review the text for secrets. **Cancel** keeps the copy local. You can edit it and choose **Talk to AI** again. The copy is already on disk, so check the notebook before committing or sharing it.
+3. Optionally ask for something specific, such as “Show the table after each transformation.” Choose **Send to chat**. Copilot proposes small Python and Markdown cells. Other languages need a Python translation or walkthrough.
+4. Choose **Review** to inspect the steps, then **Apply changes** or **Dismiss**. Run prerequisites first. Play a single cell to see its result, or check several and choose **Run selected**. Nothing runs on approval.
+
+AI splitting accepts nonempty UTF-8 text up to 50,000 characters. For a larger Python file use the regular **Start Jupyter** option where possible, then split individual cells. Use the regular data preview for binary or large data files. AI features require a connected Copilot session.
+
+### Work on one cell in main chat
+
+Choose **Talk to AI** on a cell. Add a question or leave the message blank to focus the conversation. The preview includes the source and optionally up to 4,000 characters of plain output. Images stay local. Only **Send to chat** shares the preview.
+
+Ask for an edit in the main conversation, such as “Handle missing dates in this step.” Select **Review** when the suggestion arrives. Applying an edit clears stale results on that cell and leaves the other cells alone. If you edited or deleted the cell in the meantime, the plugin blocks replacement. Dismiss the suggestion and share the updated cell.
+
+Continue with follow-up edits to the same cell or choose **End chat focus**. Each canvas has one focus. Sending another cell changes the target. Check **Split into small runnable Python steps** to break down an existing cell. Applying a split ends that focus.
+
 ## Choose a project file
 
 **Files** lists the current folder, including hidden items. Open a folder to browse it. Use the path above the filter or the up arrow to go back. The filter matches names in the current folder. **Refresh** picks up changes on disk. In a narrow canvas the list moves above the launch controls.
@@ -77,22 +94,25 @@ New notebooks are saved beside the selected file. You can change the suggested n
 
 | Action | What happens |
 | --- | --- |
+| **▶** / **Run selected** | Run one code cell or the checked cells in notebook order. A failure stops the batch. If a later step changed, review it and start again. |
+| **+ Code** / **+ Text** | Add a code or Markdown cell below the active one. |
+| **Classic Jupyter** / **Cell view** | Switch between Jupyter’s native toolbar and the card controls without restarting the kernel. |
 | **Shift+Enter** / **Ctrl+Enter** | Run the selection and advance / run it in place. Use the **Run** menu for more options. |
 | **Esc**, then **A** or **B** | Enter command mode and insert a cell above or below. Press **Enter** to edit. |
 | **Tab** in the editor | Request completions with a connected kernel. |
-| **Ask Copilot** | Preview the active cell and up to 4,000 characters of plain output. Choose **Send to chat** to share. Images stay local. |
+| **Talk to AI** | Focus main chat on one cell. Review a proposed revision or ask Copilot to split it into steps. |
 | **Kernel** menu | Interrupt a calculation, restart the kernel or shut it down. |
 | **File** menu | Save, download or restore a checkpoint. Save before closing the canvas to keep recent changes. |
 | **Import a copy** | Copy a local nbformat 4 notebook into the working folder, retaining outputs, attachments and metadata. Name collisions get a numeric suffix. |
 
-Copilot drafts queue until you start Jupyter. Later drafts appear at the end of the active notebook without replacing unsaved edits. To work in another file, open another canvas instance. An imported copy uses the new working folder for relative paths.
+Copilot drafts queue until you start Jupyter. Ordinary drafts appear at the end of the active notebook. **Files** toggles the project sidebar, which opens by default on wide canvases. **Save & switch** asks before saving the notebook and stopping its kernel. Switching clears variables and ends cell chat. Open a separate canvas to keep two kernels running.
 
 ### Footer controls
 
 The launcher and notebook share a footer. **Copilot Jupyter** opens the repository. Select the version to read release notes.
 
 - **Refresh** updates the launcher file list or reloads the active notebook. If you have unsaved edits, choose **Save and refresh** or **Cancel**. Wait for running cells to finish first.
-- **Settings** changes notebook code size, the visibility of **Ask Copilot**, and whether the sharing preview includes text output. Preferences persist locally for future canvases.
+- **Settings** changes notebook code size, the visibility of **Talk to AI**, and whether the sharing preview includes text output. Preferences persist locally for future canvases.
 - **Show logs** displays the last 150 plugin events for this canvas. Reproduce the problem, refresh the logs and choose **Copy logs**. If clipboard access is blocked, use Ctrl+C or Cmd+C on the selected text. **Clear** removes previous entries. Closing the canvas discards them.
 - **Feedback** opens a blank [GitHub issue](https://github.com/AndrewGodlewsky/GitHub-Jupyter-plugin/issues/new). Describe what happened and paste any logs you want to include. You decide what to submit.
 
@@ -125,9 +145,10 @@ Tests use a simulated Copilot session, a simulated DOM, Jupyter's shared documen
 
 ### Desktop smoke test
 
-1. Use the sales prompt above. Start Jupyter and confirm the native menus, toolbar and unexecuted cells appear. Edit a cell while asking Copilot to append another step.
+1. Use the sales prompt above. Start Jupyter and confirm the card controls and unexecuted cells appear. Switch to **Classic Jupyter** and back. Edit a cell while asking Copilot to append another step.
 2. Check completion and Shift+Enter. Display a DataFrame, chart and `ipywidgets.IntSlider()`. Confirm skipped cells stay unexecuted.
-3. Choose **Ask Copilot** on non-sensitive sample code. Test both cancel and send. Confirm the response arrives in the same chat.
+3. Choose **Talk to AI** on non-sensitive sample code. Test cancel, send, apply and a follow-up edit. Check that editing a cell while waiting blocks a stale suggestion.
 4. Save, close and reopen the file. Check that outputs remain, the kernel starts fresh and the toolbar is usable at narrow canvas widths.
 5. Check that the footer stays visible on both screens. Open version notes, change code size, cancel a refresh with unsaved edits, copy logs and check that Feedback opens a new issue form. Leave the form unsubmitted.
 6. In a new canvas, browse into a subfolder, filter for a sample CSV and refresh. Select it, start Jupyter and run the preview. Confirm the notebook saves beside the CSV and reopens from **Files**.
+7. Select a small synthetic script and **Split with AI**. Review, send and apply. Check two nonadjacent code cells and run them. Confirm the skipped step stays idle and the original file is unchanged.

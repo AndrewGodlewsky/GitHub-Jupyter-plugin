@@ -40,7 +40,8 @@ test('server requires private route, rejects cross-origin and non-JSON requests,
   t.after(() => server.close());
   const url = server.url;
   assert.equal(new URL(url).hostname, '127.0.0.1');
-  for (const route of ['', 'notebook.svg', 'app.js', 'bridge.mjs', 'style.css', 'footer.mjs', 'footer.css']) {
+  for (const route of ['', 'notebook.svg', 'app.js', 'bridge.mjs', 'style.css', 'footer.mjs', 'footer.css',
+    'workspace.mjs', 'workspace.css', 'files.html']) {
     const response = await fetch(url + route);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-security-policy'), /default-src 'none'/);
@@ -60,7 +61,7 @@ test('local installer copies a complete standalone runtime and refuses to overwr
     { env: { ...process.env, COPILOT_HOME: home }, stdio: 'pipe' });
   install();
   for (const path of ['extension.mjs', 'src/kernel.py.lock', 'panel/app.js', 'panel/bridge.mjs', 'assets/notebook.svg',
-    'plugin.json', 'CHANGELOG.md', 'src/support.mjs', 'panel/footer.mjs', 'panel/footer.css',
+    'plugin.json', 'CHANGELOG.md', 'src/support.mjs', 'panel/footer.mjs', 'panel/footer.css', 'panel/workspace.mjs', 'panel/workspace.css',
     'com.github.copilot/extensions/jupyter/extension.mjs']) {
     assert.ok((await readFile(join(home, 'extensions', 'copilot-jupyter', path))).length);
   }

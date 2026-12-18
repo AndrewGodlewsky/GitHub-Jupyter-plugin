@@ -1,0 +1,107 @@
+/* Card view wraps the live Notebook widgets. Classic view restores the native chrome. */
+body.cj-live {
+  --cj-bg: #fafaf9; --cj-paper: #fff; --cj-field: #f6f7f8; --cj-fg: #202329;
+  --cj-muted: #606873; --cj-line: #dfe2e5; --cj-hover: #eceef0;
+  --cj-brand: #b34413; --cj-tint: #fff0e5; --cj-focus: #3278cf;
+  --cj-side: 0px;
+}
+body.cj-live[data-jp-theme-light="false"] {
+  --cj-bg: #16181c; --cj-paper: #1e2126; --cj-field: #191c20; --cj-fg: #e5e8ed;
+  --cj-muted: #a0aab8; --cj-line: #373d47; --cj-hover: #30363e;
+  --cj-brand: #ff995b; --cj-tint: #3b2921; --cj-focus: #85bcff;
+}
+body.cj-with-files { --cj-side: clamp(245px, 24vw, 315px) }
+body.cj-live > #main {
+  top: var(--cj-top) !important; left: var(--cj-side) !important;
+  height: calc(100% - var(--cj-height) - var(--cj-top)) !important;
+  width: calc(100% - var(--cj-side)) !important;
+}
+#cj-project {
+  position: fixed; top: var(--cj-top); left: 0; z-index: 70;
+  width: var(--cj-side); height: calc(100% - var(--cj-height) - var(--cj-top));
+  background: var(--cj-paper); border: 0; border-right: 1px solid var(--cj-line)
+}
+body.cj-cards :is(#top-panel-wrapper, #menu-panel-wrapper, #spacer-widget-top, #spacer-widget-bottom) {
+  min-height: 0 !important; max-height: 0 !important; height: 0 !important;
+  overflow: hidden !important; padding: 0 !important; border: 0 !important; visibility: hidden;
+}
+#cj-workspace, .cj-cellbar, .cj-modal {
+  font: 13px/1.5 system-ui, sans-serif; color: var(--cj-fg); background: var(--cj-paper); box-sizing: border-box;
+}
+#cj-workspace {
+  position: fixed; inset: 0 0 auto; z-index: 80; border-bottom: 1px solid var(--cj-line);
+}
+.cj-identity, .cj-tools, .cj-cellbar, .cj-note, .cj-focus, .cj-modal .cj-actions {
+  display: flex; align-items: center; gap: 5px;
+}
+.cj-identity, .cj-tools, .cj-note { padding-inline: clamp(8px, 2vw, 26px); flex-wrap: wrap }
+.cj-identity { padding-block: 10px; gap: 8px }
+.cj-identity img { width: 34px; height: 34px }
+.cj-title { flex: 1; min-width: 100px }
+.cj-title strong, .cj-title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.cj-title strong { font-size: 16px; font-weight: 650 }
+.cj-title span, .cj-number { color: var(--cj-muted); font-size: 12px }
+.cj-tools { border-top: 1px solid var(--cj-line); padding-block: 6px }
+body:not(.cj-cards) .cj-tools, body:not(.cj-cards) .cj-cellbar, .cj-note:has(> span:empty):has(.cj-focus:empty),
+body.cj-hide-ask .cj-talk, .cj-cellbar [hidden] { display: none }
+.cj-note { justify-content: space-between; padding-block: 4px; background: var(--cj-tint); font-size: 12px }
+.cj-spacer { flex: 1 }
+:is(#cj-workspace, .cj-cellbar, .cj-modal) button {
+  cursor: pointer; border: 1px solid transparent; border-radius: 7px; background: none;
+  font: 550 13px/1.35 system-ui, sans-serif; padding: 7px 10px; color: inherit; white-space: nowrap;
+}
+:is(#cj-workspace, .cj-cellbar, .cj-modal) button:hover:enabled { background: var(--cj-hover) }
+:is(#cj-workspace, .cj-cellbar, .cj-modal) button:disabled { cursor: default; opacity: .45 }
+:is(#cj-workspace, .cj-cellbar, .cj-modal) button:focus-visible { outline: 2px solid var(--cj-focus) }
+#cj-workspace .cj-outline { border-color: var(--cj-line) }
+:is(#cj-workspace, .cj-modal) .cj-primary { background: var(--cj-fg); color: var(--cj-paper) }
+:is(#cj-workspace, .cj-modal) .cj-primary:hover:enabled { background: var(--cj-brand) }
+#cj-workspace .cj-focus button { padding: 4px 8px }
+#cj-workspace [aria-expanded="true"] { color: var(--cj-brand); background: var(--cj-tint) }
+.cj-cards .jp-Notebook { background: var(--cj-bg); padding-inline: clamp(8px, 2vw, 22px) }
+.cj-cards .jp-Notebook .jp-Cell {
+  background: var(--cj-paper); border: 1px solid var(--cj-line); border-radius: 11px;
+  padding: 0 0 6px; margin-block: 8px; box-sizing: border-box;
+}
+.cj-cards .jp-Cell.jp-mod-active { border-color: var(--cj-focus) }
+.cj-cards .jp-Cell:is(.cj-checked,.cj-target) { border-color: var(--cj-brand); box-shadow: inset 3px 0 var(--cj-brand) }
+.cj-cards .jp-Cell .jp-InputArea-editor { border: none; background: var(--cj-field); margin-right: 8px; border-radius: 6px }
+.cj-cards .jp-Cell .jp-InputArea-editor .cm-editor { background: transparent }
+.cj-cards .jp-Cell .jp-OutputArea { padding-block: 6px }
+.cj-cards .jp-Cell .jp-cell-toolbar { display: none }
+.cj-cellbar {
+  order: -1; background: transparent; padding: 5px 8px; position: relative; z-index: 2;
+  gap: 4px; flex-wrap: wrap;
+}
+.cj-cellbar input { width: 15px; height: 15px; margin: 0 4px; accent-color: var(--cj-brand); cursor: pointer }
+.cj-cellbar button { font-size: 12px; padding: 5px 7px; color: var(--cj-muted) }
+.cj-cellbar .cj-play { background: var(--cj-tint); color: var(--cj-brand); border-radius: 50%; width: 29px; height: 29px }
+.cj-cellbar .cj-talk { color: var(--cj-brand) }
+.cj-cellbar .cj-remove { font-size: 17px; line-height: 1 }
+.cj-number { font-family: 'Cascadia Code', Consolas, monospace; white-space: pre; margin-left: 4px }
+.cj-modal {
+  width: min(620px, 94vw); max-height: 86vh; overflow: auto; padding: 21px;
+  border: 1px solid var(--cj-line); border-radius: 14px; box-shadow: 0 10px 40px #0002;
+}
+.cj-modal::backdrop { background: #11182766 }
+.cj-modal h2 { font-size: 18px; margin: 0 0 12px }
+.cj-modal h3 { font-size: 13px; margin: 14px 0 6px }
+.cj-modal p { color: var(--cj-muted); margin: 8px 0 }
+.cj-modal pre, .cj-modal textarea {
+  display: block; box-sizing: border-box; width: 100%; max-height: 32vh; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--cj-field);
+  color: var(--cj-fg); font: 13px/1.5 'Cascadia Code', Consolas, monospace; border-radius: 7px;
+}
+.cj-modal textarea { font-family: inherit; border: 1px solid var(--cj-line); margin: 12px 0; resize: vertical }
+.cj-modal .cj-actions { justify-content: flex-end; flex-wrap: wrap; position: sticky; bottom: 0; background: var(--cj-paper); padding-top: 6px }
+@media (max-width: 869px) {
+  body.cj-with-files > #main { left: 0 !important; width: 100% !important }
+  #cj-project { box-shadow: 6px 0 25px #0002; width: min(315px, 94vw) }
+}
+@media (max-width: 520px) {
+  #cj-workspace button, .cj-cellbar button { padding: 5px 6px; font-size: 12px }
+  .cj-identity { gap: 3px; padding-block: 6px }
+  .cj-identity img { display: none }
+  .cj-number { font-size: 11px }
+  .cj-tools { gap: 1px }
+}

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { WebSocket } from 'ws';
+import { createCanvas } from '@microsoft/copilot-sdk/extension';
+import { registerCanvas } from '../../src/canvas.mjs';
 import { startServer } from '../../src/server.mjs';
 import { Drafts, openDocument } from '../../src/notebook.mjs';
 
@@ -70,6 +72,7 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     assert.ok(config.federated_extensions.some(e => e.name === '@jupyter-widgets/jupyterlab-manager'));
     assert.match(html, /bridge\.mjs/);
     assert.match(html, /footer\.css/);
+    assert.match(html, /workspace\.css/);
     assert.match(await (await fetch(url + 'bridge.mjs')).text(), /footer\.mjs/);
     const asset = html.match(/src="([^"]*\/main\.[^"]+\.js[^"]*)"/)[1];
     assert.ok((await (await fetch(new URL(asset, url))).text()).length > 1000);
@@ -135,17 +138,40 @@ test('official Notebook 7 assets, live WebSocket execution, rich output, interru
     assert.doesNotMatch(logs, /Sales data|127\.0\.0\.1|values =|ZeroDivisionError/);
     assert.deepEqual(await json(api + 'kernels'), []);
     await server.close();
-    const reopened = await startServer({ directory });
+    let canvas;
+    const prompts = [];
+    const ctx = { sessionId: 'test', instanceId: 'demo', input: {} };
+    const extension = await registerCanvas({ createCanvas, joinSession: async config => {
+      [canvas] = config.canvases;
+      return { sessionId: ctx.sessionId, send: async message => prompts.push(message),
+        rpc: { metadata: { snapshot: async () => ({
+          sessionId: ctx.sessionId, isRemote: false, workingDirectory: directory,
+        }) } } };
+    } });
+    const reopened = await canvas.open(ctx);
     try {
       await json(reopened.url + 'command', 'POST', { type: 'start', mode: 'open', name, folder });
       const next = reopened.url + 'jupyter/api/';
       const restored = (await json(next + 'contents/' + encodeURIComponent(name))).content;
       assert.equal(restored.cells[2].outputs[0].data['text/plain'], '21');
       assert.equal(restored.metadata.example, 'preserved');
+      await json(reopened.url + 'command', 'POST', { type: 'ask', kind: 'code', source: sources[2],
+        cellId: restored.cells[2].id, output: '21', instruction: 'Display the mean instead' });
+      const { requestId } = (await json(reopened.url + 'drafts')).focus;
+      assert.equal(prompts[0].mode, 'enqueue');
+      assert.ok(prompts[0].prompt.includes(requestId));
+      const propose = canvas.actionHandlers.get('append_cells');
+      assert.deepEqual(await propose({ ...ctx, input: { requestId,
+        cells: [{ kind: 'code', source: 'sum(values) / len(values)' }] } }),
+      { proposed: 1, applied: false, executed: false });
+      const pending = await json(reopened.url + 'drafts');
+      assert.equal(pending.focus.proposal.cells[0].source, 'sum(values) / len(values)');
+      assert.deepEqual(pending.cells, []);
+      assert.deepEqual((await json(next + 'contents/' + encodeURIComponent(name))).content, restored);
       assert.deepEqual(await json(next + 'kernels'), []);
       await json(next + 'kernels', 'POST', { name: 'python3' });
     } finally {
-      await reopened.close();
+      await extension.dispose();
     }
     await assert.rejects(fetch(reopened.url + 'state'));
   });

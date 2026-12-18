@@ -1,4 +1,5 @@
 const get = id => document.getElementById(id);
+const sidebar = window.frameElement?.id === 'cj-project' ? window.frameElement : null;
 let busy = false;
 let state;
 let selection;
@@ -10,7 +11,7 @@ function enable(enabled) {
   get('up').disabled = busy || !state?.folder;
 }
 
-async function start() {
+async function start(split = false) {
   if (busy) return;
   const { mode, source, file } = selection;
   const name = mode === 'open' ? source : get('name').value.trim();
@@ -19,10 +20,17 @@ async function start() {
   get('progress').hidden = false;
   try {
     if (file?.size > 50_000_000) throw new Error('Open larger files directly from the working folder.');
+    const action = { type: 'start', folder: state.folder, mode: split ? 'split' : mode, name, source,
+      document: file && JSON.parse(await file.text()) };
+    if (sidebar) {
+      await sidebar.switchNotebook(action);
+      get('progress').hidden = true;
+      enable(true);
+      return;
+    }
     const response = await fetch('command', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Notebook': '1' },
-      body: JSON.stringify({ type: 'start', folder: state.folder, mode, name, source,
-        document: file && JSON.parse(await file.text()) }),
+      body: JSON.stringify(action),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
@@ -56,8 +64,11 @@ function choose(mode, source = '', file) {
   get('name').value = mode === 'new' ? state.name : mode === 'open' ? source.slice(0, -6) : stem.slice(0, 110) || 'Untitled';
   get('name').readOnly = mode === 'open';
   get('reset').hidden = mode === 'new';
+  get('welcome').hidden = mode !== 'new';
+  get('split').hidden = get('split-hint').hidden = mode !== 'file' || !state.canAsk;
   get('hint').textContent = {
     new: 'Choose a file to work with it, or start a blank notebook here.',
+    example: 'Start Jupyter to open the example. Run the first code cell, then try the chart.',
     open: 'Jupyter will save edits to this notebook in place.',
     copy: 'A copy will be saved in this folder. The original stays unchanged.',
     file: /\.py$/i.test(source)
@@ -146,7 +157,7 @@ async function browse(folder) {
   try {
     const next = await (await fetch(folder ? 'state?folder=' + encodeURIComponent(folder) : 'state')).json();
     if (next.error) throw new Error(next.error);
-    if (next.path) return location.replace(next.path);
+    if (next.path && !sidebar) return location.replace(next.path);
     state = next;
     get('search').value = '';
     renderPath();
@@ -161,6 +172,16 @@ async function browse(folder) {
 }
 
 async function init() {
+  if (sidebar) {
+    document.body.classList.add('sidebar');
+    document.querySelector('#new button').textContent = 'Save & switch…';
+  }
+  get('split').onclick = () => { if (get('new').reportValidity()) start(true); };
+  get('example').onclick = () => {
+    choose('example', 'Focus hours.ipynb');
+    get('label').textContent = 'Plotting example';
+    document.querySelector('#new button').focus();
+  };
   get('reset').onclick = () => choose('new');
   get('new').onsubmit = event => {
     event.preventDefault();
@@ -184,7 +205,8 @@ async function init() {
     renderFiles();
   });
   await browse('');
-  if (state) await showDrafts();
+  if (sidebar && state?.workingFolder) await browse(state.workingFolder);
+  if (state && !sidebar) await showDrafts();
 }
 
 init().catch(error => { get('error').textContent = error.message; });

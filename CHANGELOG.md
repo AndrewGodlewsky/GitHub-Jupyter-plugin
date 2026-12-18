@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+
+The original cell cards, play buttons and Run selected are back with Jupyter 7 editors, widgets and autosave. Use Split with AI to turn a text file into steps or Talk to AI to revise one cell in main chat. Review changes before applying them. Switch to Classic Jupyter at any time.
+
 ## 0.4.0 — 2026-12-17
 
 Browse and filter project files in the launcher's Files sidebar. Open an existing notebook in place or create a notebook beside a Python script or data file. Review the prepared cells before running them.

@@ -67,6 +67,26 @@ progress { width: 100%; accent-color: #de642d }
 main footer { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px }
 main footer p { font-size: 12px; margin: 4px 0 10px }
 #directory { overflow-wrap: anywhere; font-family: Consolas, monospace }
+#welcome { text-align: center; margin: 0 auto 24px; max-width: 380px }
+#welcome h2 { font-size: 21px; margin: 14px 0 6px; letter-spacing: -.035em }
+#welcome button { margin-top: 12px }
+.illustration { width: min(290px,100%); margin: auto; padding: 12px 18px; border: 1px solid var(--line); border-radius: 14px; text-align: left; box-shadow: 0 8px 30px #18212d0b }
+.illustration div { display: flex; align-items: center; gap: 10px; padding-block: 3px; font-size: 13px }
+.illustration b { color: var(--accent); background: var(--selected); padding: 1px 6px; border-radius: 4px }
+.illustration svg { width: 100%; margin-top: 8px; stroke: var(--accent); stroke-width: 3 }
+.illustration .grid { stroke: var(--line); stroke-width: 1 }
+.illustration .fill { stroke: none; fill: var(--selected) }
+.illustration circle { fill: var(--bg) }
+@media(max-height: 780px) { .illustration { display: none } }
+.sidebar #welcome { display: none }
+.sidebar { padding: 0 !important }
+.sidebar main { height: 100dvh; grid-template-columns: 1fr; grid-template-rows: minmax(190px, 1fr) auto }
+.sidebar .workspace { min-height: 0; max-height: 48vh; background: var(--side) }
+.sidebar section { padding: 12px; margin: 0 }
+.sidebar header, .sidebar footer, .sidebar #hint, .sidebar #drafts { display: none }
+.sidebar .actions { margin: 9px 0 0; gap: 6px }
+.sidebar button.secondary { font-size: 12px; padding: 5px 7px }
+.sidebar .filename { font-size: 13px; padding: 6px 8px }
 @media(max-width: 710px) {
   form button { width: 100% }
   section { margin-top: 0 }

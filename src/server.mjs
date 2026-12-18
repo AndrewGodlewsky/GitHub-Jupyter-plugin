@@ -1,5 +1,5 @@
 import { createServer, request } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,9 @@ import { startJupyter } from './kernel.mjs';
 
 const assets = new Map([
   ['', ['panel/index.html', 'text/html']],
+  ['files.html', ['panel/index.html', 'text/html']],
+  ['workspace.mjs', ['panel/workspace.mjs', 'text/javascript']],
+  ['workspace.css', ['panel/workspace.css', 'text/css']],
   ['app.js', ['panel/app.js', 'text/javascript']],
   ['bridge.mjs', ['panel/bridge.mjs', 'text/javascript']],
   ['footer.mjs', ['panel/footer.mjs', 'text/javascript']],
@@ -67,6 +70,7 @@ function forward(req, res, runtime, prefix, record) {
     response.on('end', () => {
       res.writeHead(200, headers);
       res.end(html.replace('</head>', '<link rel="stylesheet" href="' + prefix + 'footer.css">' +
+        '<link rel="stylesheet" href="' + prefix + 'workspace.css">' +
         '<script type="module" src="' + prefix + 'bridge.mjs"></script></head>'));
     });
   });
@@ -82,7 +86,7 @@ export async function startServer({ directory, name, send, launch = startJupyter
   const controller = new AbortController();
   const drafts = new Drafts();
   const sockets = new Set();
-  let starting, runtime, path, active;
+  let starting, runtime, path, active, splitId, workingFolder = '';
   async function start(action) {
     if (path) return path;
     if (starting) return starting;
@@ -102,7 +106,9 @@ export async function startServer({ directory, name, send, launch = startJupyter
       controller.signal.throwIfAborted();
       try {
         if (await resolveFolder(directory, action.folder) !== working) throw new Error('Folder changed. Refresh and retry.');
-        active = await openDocument(working, action, drafts);
+        splitId = action.mode === 'split' ? randomUUID() : undefined;
+        active = await openDocument(working, { ...action, splitId }, drafts);
+        workingFolder = action.folder ?? '';
       } catch (error) {
         record('fileError');
         // A retry may target another folder. Do not reuse a server rooted here.
@@ -146,7 +152,18 @@ export async function startServer({ directory, name, send, launch = startJupyter
         }
         if (action.type === 'start') return json({ path: await start(action) });
         if (!path) throw new Error('Start Jupyter first.');
-        if (action.type === 'ack' && Array.isArray(action.ids)) {
+        if (action.type === 'leave') {
+          if (action.path !== active || drafts.pending.length || drafts.focus?.proposal) {
+            throw new Error('Finish reviewing pending changes before switching files.');
+          }
+          drafts.focus = splitId = active = path = undefined;
+          await runtime?.close();
+          runtime = null;
+        } else if (action.type === 'review') {
+          drafts.review(action);
+        } else if (action.type === 'previewed' && action.cellId === splitId) {
+          splitId = undefined;
+        } else if (action.type === 'ack' && Array.isArray(action.ids)) {
           drafts.acknowledge(action.ids);
           record('drafts');
         } else if (action.type === 'rename' && typeof action.path === 'string' &&
@@ -155,8 +172,10 @@ export async function startServer({ directory, name, send, launch = startJupyter
           path = base + 'notebooks/' + active.split('/').map(encodeURIComponent).join('/');
         } else if (action.type === 'ask' && send && typeof action.source === 'string' && typeof action.output === 'string') {
           if (action.source.length > 50000) throw new Error('Select a cell under 50,000 characters.');
-          try { await send(JSON.stringify({ source: action.source, output: action.output.slice(-4000) })); }
-          catch { record('shareError'); throw new Error('Could not send to Copilot.'); }
+          try {
+            if (action.cellId !== undefined) await drafts.share(action, send);
+            else await send(JSON.stringify({ source: action.source, output: action.output.slice(-4000) }));
+          } catch (error) { record('shareError'); throw new Error(action.cellId ? error.message : 'Could not send to Copilot.'); }
         } else throw new Error('Unknown action.');
         return json({ ok: true });
       }
@@ -165,9 +184,10 @@ export async function startServer({ directory, name, send, launch = startJupyter
       if (route === 'logs') return json({ logs: support.logs() });
       if (route === 'state' || route.startsWith('state?')) {
         const folder = new URL(req.url, origin).searchParams.get('folder') ?? '';
-        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path });
+        return json({ name: suggestedName(name), ...await listFolder(directory, folder), path, workingFolder, canAsk: Boolean(send) });
       }
-      if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active });
+      if (route === 'drafts') return json({ cells: drafts.pending, canAsk: Boolean(send), path: active,
+        focus: drafts.focus, splitId });
       if (!assets.has(route)) return json({ error: 'Not found' }, 404);
       const [asset, mime] = assets.get(route);
       const data = await readFile(new URL('../' + asset, import.meta.url));
