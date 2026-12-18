@@ -5,6 +5,6 @@
     "name": "copilot-jupyter",
     "source": "./",
     "description": "Draft, edit and run Python cells in a Jupyter notebook inside Copilot Desktop.",
-    "version": "0.1.0"
+    "version": "0.1.1"
   }]
 }
